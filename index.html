@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="StudyMate" />
+  <title>IB StudyMate — IB 시험 대비 AI 학습 플랫폼</title>
+
+  <!-- PWA Manifest & SVG Icons -->
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
+
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+
+  <!-- KaTeX CSS -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+
+  <!-- App Styles -->
+  <link rel="stylesheet" href="./css/variables.css" />
+  <link rel="stylesheet" href="./css/layout.css" />
+  <link rel="stylesheet" href="./css/components.css" />
+</head>
+<body data-accent="emerald">
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <button id="btn-mobile-menu" class="btn-icon mobile-menu-btn" type="button" aria-label="노트 목록 열기" title="노트 목록">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+
+        <button id="btn-brand-home" class="brand brand-btn" type="button" title="클릭하여 학습 과정(IB 과정 / 일반과정) 선택 화면으로 이동" aria-label="StudyMate 과정 선택 화면 열기">
+          <span class="brand-logo" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          </span>
+          <span id="brand-title-text" class="brand-title">StudyMate</span>
+        </button>
+
+        <!-- Primary Workspace Mode Switcher -->
+        <div id="workspace-mode-switcher" class="workspace-mode-switcher" role="tablist" aria-label="학습 공간 전환">
+          <button id="btn-mode-study" class="ws-mode-btn active" type="button" role="tab" aria-selected="true" data-workspace-mode="study">
+            📚 일반 학습
+          </button>
+          <button id="btn-mode-iaea" class="ws-mode-btn" type="button" role="tab" aria-selected="false" data-workspace-mode="iaea">
+            🎯 IA · EA 대비실
+          </button>
+        </div>
+      </div>
+
+      <!-- Header Right Controls -->
+      <div class="header-right">
+        <!-- Study / Rest Auto-Presence Focus Timer Widget -->
+        <div id="study-timer-wrap" class="study-timer-wrap">
+          <button id="btn-timer-toggle" class="timer-toggle-btn" type="button" title="공부·휴식 자동 감지 타이머 시작/종료">
+            <span id="timer-toggle-icon" aria-hidden="true">▶</span>
+            <span id="timer-toggle-text">타이머 시작</span>
+          </button>
+
+          <button id="btn-timer-stats" class="timer-counter-btn" type="button" aria-expanded="false" aria-controls="timer-popover" title="클릭하여 날짜별·과목별 집중도 리포트 보기">
+            <span id="timer-state-badge" class="timer-state-badge idle">대기</span>
+            <span id="timer-live-display" class="timer-live-display">공부: 00:00:00 | 휴식: 00:00:00</span>
+          </button>
+
+          <div id="timer-popover" class="quota-popover timer-popover hidden" role="dialog" aria-label="공부 및 휴식 시간 통계 리포트">
+            <div class="quota-pop-header">
+              <div>
+                <div class="quota-pop-title">공부·휴식 집중도 리포트</div>
+                <div id="timer-pop-date" class="quota-pop-model">오늘 기준</div>
+              </div>
+              <span id="timer-focus-rate-badge" class="quota-status-badge ok">집중률 0%</span>
+            </div>
+
+            <div class="timer-summary-grid">
+              <div class="timer-stat-box study">
+                <span class="timer-stat-label">공부한 시간</span>
+                <strong id="timer-stat-study">00:00:00</strong>
+              </div>
+              <div class="timer-stat-box rest">
+                <span class="timer-stat-label">쉬었는 시간</span>
+                <strong id="timer-stat-rest">00:00:00</strong>
+              </div>
+            </div>
+
+            <div class="quota-metric">
+              <div class="quota-metric-row">
+                <span>순수 집중률 (공부 ÷ 전체)</span>
+                <strong id="timer-focus-pct-text">0.0%</strong>
+              </div>
+              <div class="storage-progress-track">
+                <div id="timer-focus-fill" class="quota-bar-fill ok" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div class="timer-breakdown-header">
+              <span class="form-label" style="font-size: 12px;">과목별 공부 시간</span>
+              <div class="sort-toggle" role="group" aria-label="통계 기간 전환">
+                <button type="button" class="active" data-timer-scope="today">오늘</button>
+                <button type="button" data-timer-scope="all">누적</button>
+              </div>
+            </div>
+
+            <div id="timer-subject-bars" class="timer-subject-bars"></div>
+
+            <div id="timer-recent-dates" class="timer-recent-dates"></div>
+
+            <div class="quota-pop-actions">
+              <button id="btn-reset-timer-today" class="btn btn-secondary btn-sm" type="button">오늘 초기화</button>
+              <button id="btn-reset-timer-all" class="btn btn-danger btn-sm" type="button">전체 초기화</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PWA Install Button (Appears automatically when beforeinstallprompt fires) -->
+        <button id="btn-install-pwa-header" class="btn btn-primary btn-sm hidden" type="button" title="기기에 독립 앱으로 설치">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>앱 설치</span>
+        </button>
+
+        <!-- AI Free Tier Quota Status Widget -->
+        <div class="quota-widget-wrap">
+          <button id="btn-quota-widget" class="quota-pill ok" type="button" aria-expanded="false" aria-controls="quota-popover" title="AI 무료 사용량 상태 (클릭하여 상세 보기)">
+            <span id="quota-pill-dot" class="quota-dot"></span>
+            <span class="quota-pill-text">
+              <span id="quota-pill-label">0/250</span>
+              <span class="quota-mini-bar"><span id="quota-mini-fill" class="quota-mini-fill" style="width: 0%;"></span></span>
+            </span>
+          </button>
+
+          <div id="quota-popover" class="quota-popover hidden" role="dialog" aria-label="AI 무료 사용량 상세">
+            <div class="quota-pop-header">
+              <div>
+                <div class="quota-pop-title">AI 무료 사용량 상태</div>
+                <div id="quota-pop-model" class="quota-pop-model">gemini-3.5-flash-lite</div>
+              </div>
+              <span id="quota-status-badge" class="quota-status-badge ok">정상</span>
+            </div>
+
+            <div class="quota-metric">
+              <div class="quota-metric-row">
+                <span>분당 요청 (RPM · 최근 1분)</span>
+                <strong id="quota-rpm-text">0 / 10회</strong>
+              </div>
+              <div class="storage-progress-track">
+                <div id="quota-rpm-fill" class="quota-bar-fill ok" style="width: 0%;"></div>
+              </div>
+              <div id="quota-rpm-countdown" class="quota-metric-sub">대기 없음 · 즉시 요청 가능</div>
+            </div>
+
+            <div class="quota-metric">
+              <div class="quota-metric-row">
+                <span>일일 누적 요청 (RPD)</span>
+                <strong id="quota-rpd-text">0 / 250회</strong>
+              </div>
+              <div class="storage-progress-track">
+                <div id="quota-rpd-fill" class="quota-bar-fill ok" style="width: 0%;"></div>
+              </div>
+              <div id="quota-rpd-reset" class="quota-metric-sub">태평양 표준시(PT) 자정 기준 자동 초기화</div>
+            </div>
+
+            <div class="quota-tokens-box">
+              <div class="quota-metric-row">
+                <span>오늘 총 사용 토큰</span>
+                <strong id="quota-tokens-total">0 tokens</strong>
+              </div>
+              <div id="quota-tokens-breakdown" class="quota-metric-sub">입력 0 · 출력 0</div>
+            </div>
+
+            <div class="quota-pop-actions">
+              <button id="btn-reset-quota" class="btn btn-secondary btn-sm" type="button">오늘 사용량 초기화</button>
+              <a class="btn btn-primary btn-sm" href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer">AI Studio 대시보드 ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-open-settings" class="api-status-btn" type="button" title="통합 설정 (UI 테마 · Gemini API · 스터디 채팅 · 백업)" aria-label="통합 설정">
+          <span class="status-dot"></span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="api-status-label" id="api-status-label">설정</span>
+        </button>
+
+        <button id="btn-open-score-calc" class="api-status-btn" type="button" title="100점 만점 점수 환산 계산기" aria-label="점수 환산기">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8.01" y2="11"/><line x1="12" y1="11" x2="12.01" y2="11"/><line x1="16" y1="11" x2="16.01" y2="11"/><line x1="8" y1="15" x2="8.01" y2="15"/><line x1="12" y1="15" x2="12.01" y2="15"/><line x1="16" y1="15" x2="16.01" y2="15"/><line x1="8" y1="19" x2="16" y2="19"/></svg>
+          <span class="api-status-label">점수 환산기</span>
+        </button>
+
+        <button id="btn-open-help" class="api-status-btn" type="button" title="앱 기능 사용 설명서 보기" aria-label="사용 가이드">
+          <span class="help-q-circle" aria-hidden="true">?</span>
+          <span class="api-status-label">사용 가이드</span>
+        </button>
+
+        <button id="btn-open-feedback" class="api-status-btn" type="button" title="베타 테스트 피드백 작성 및 복사" aria-label="피드백">
+          <span aria-hidden="true">💬</span>
+          <span class="api-status-label">피드백</span>
+        </button>
+
+        <button id="btn-toggle-theme" class="btn-icon" type="button" aria-label="다크모드 전환" title="다크모드 전환">
+          <svg id="icon-moon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="icon-sun" class="hidden" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile Pane Switcher -->
+    <div id="mobile-pane-switcher" class="mobile-pane-switcher">
+      <button class="pane-switch-btn active" type="button" data-mobile-target="material">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        학습 자료
+      </button>
+      <button class="pane-switch-btn" type="button" data-mobile-target="ai">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        IB AI 도우미
+      </button>
+    </div>
+
+    <!-- Main Body (Regular Study Notes) -->
+    <div id="regular-app-body" class="app-body">
+      <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+      <!-- Left Sidebar: Subject Notes -->
+      <aside id="sidebar" class="sidebar" aria-label="학습 노트 목록">
+        <div class="sidebar-header">
+          <div class="sidebar-title-row">
+            <div class="sidebar-subject-label" style="min-width: 0;">
+              <span id="sidebar-subject-dot" class="subject-dot emerald"></span>
+              <span id="sidebar-subject-name" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Mathematics AA HL</span>
+            </div>
+            <button
+              id="btn-subject-switcher"
+              class="subject-switcher-btn"
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="subject-switcher-menu"
+              title="과목 빠른 전환 및 과목 설정"
+            >
+              <span>과목 변경</span>
+              <span class="subject-switcher-caret" aria-hidden="true">▾</span>
+            </button>
+            <div id="subject-switcher-menu" class="subject-switcher-menu hidden" role="listbox" aria-label="과목 변경 및 과목 설정 메뉴"></div>
+          </div>
+
+          <div class="sidebar-search-row">
+            <div class="search-box">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="note-search-input" class="search-input" type="search" placeholder="노트 제목, Topic 검색..." />
+            </div>
+            <button id="btn-new-note" class="btn btn-primary btn-sm" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              새 노트
+            </button>
+          </div>
+        </div>
+
+        <div id="note-list" class="sidebar-list"></div>
+
+        <div class="sidebar-footer">
+          <span id="sidebar-total-info">자동 저장 활성화</span>
+          <span>IndexedDB</span>
+        </div>
+      </aside>
+
+      <!-- Workspace -->
+      <main id="workspace" class="workspace" data-mobile-pane="material">
+        <!-- Empty State (shown when subject has no notes or no subjects exist) -->
+        <div id="empty-workspace" class="empty-workspace hidden">
+          <div class="ai-empty-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          </div>
+          <h2 id="empty-subject-title" style="margin: 14px 0 6px; font-size: 19px;">아직 등록된 학습 노트가 없습니다</h2>
+          <p id="empty-subject-desc" style="margin: 0 0 18px; max-width: 390px; font-size: 14px; color: var(--text-muted);">
+            영문 교재, 슬라이드, 워크시트, 기출문제(PDF/이미지/텍스트)를 업로드하고 IB 평가 기준에 맞춘 AI 학습을 시작해 보세요.
+          </p>
+          <button id="btn-empty-new-note" class="btn btn-primary" type="button">
+            + 첫 학습 노트 만들기
+          </button>
+        </div>
+
+        <!-- Pane 1: Material Editor & File Upload -->
+        <section id="pane-material" class="pane pane-material" aria-label="학습 자료 편집">
+          <div class="material-header">
+            <div class="material-title-row">
+              <input id="note-title-input" class="note-title-input" type="text" placeholder="학습 노트 제목을 입력하세요..." />
+              <button id="btn-delete-note" class="btn-icon" type="button" title="현재 노트 삭제" aria-label="현재 노트 삭제">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              </button>
+            </div>
+            <div class="material-meta-row">
+              <div class="unit-tag-wrap">
+                <input id="note-unit-input" class="unit-tag-input" type="text" placeholder="Topic / Paper (예: Topic 5 · Paper 1)" style="width: 220px;" />
+              </div>
+              <span id="save-indicator" class="save-indicator">저장됨</span>
+            </div>
+            <!-- Note Type Selector Chips (Auto-detected + Manual Override) -->
+            <div class="note-type-row">
+              <span class="note-type-label">
+                노트 종류
+                <span class="help-tip" tabindex="0" data-tip="선택한 노트 종류(개념·기출·IA·에세이/IO)와 과목 계열의 조합에 따라 오른쪽 AI 평가 전략군 버튼이 자동으로 맞춤 전환됩니다.">?</span>
+              </span>
+              <div id="note-type-chips" class="note-type-chips" role="group" aria-label="학습 노트 종류 선택">
+                <button type="button" class="note-type-chip active" data-note-type="concept">개념·이론 정리</button>
+                <button type="button" class="note-type-chip" data-note-type="pastpaper">기출·문제 풀이</button>
+                <button type="button" class="note-type-chip" data-note-type="ia">실험·탐구 (IA)</button>
+                <button type="button" class="note-type-chip" data-note-type="essay_io">에세이·작품 / IO</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane-scroll">
+            <!-- Text Input / Preview -->
+            <div>
+              <div class="section-bar">
+                <span class="section-label">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                  학습 텍스트 노트 (영문 원문 · 필기)
+                </span>
+                <div class="mode-toggle" role="group" aria-label="미리보기/편집 전환">
+                  <button id="btn-mode-preview" class="active" type="button">미리보기 (Preview)</button>
+                  <button id="btn-mode-edit" type="button">편집 (Edit)</button>
+                </div>
+              </div>
+
+              <textarea
+                id="note-content-input"
+                class="note-textarea hidden"
+                placeholder="영문 교재 내용, 기출 지문, 공식 필기를 입력하세요. 수학/과학 수식은 $a = -\omega^2 x$ 또는 $$\int u\,dv$$ 형식으로 작성하고 [미리보기 (Preview)]로 확인할 수 있습니다."
+              ></textarea>
+
+              <div id="note-content-preview" class="note-preview-box markdown-body"></div>
+
+              <!-- EE Real-Time 4,000-Word Count Meter (Shown only in EE Mode) -->
+              <div id="ee-wordcount-bar" class="ee-wordcount-bar hidden">
+                <div class="ee-wc-top">
+                  <span class="ee-wc-label">
+                    <strong>IB EE 단어 수 (Word Count)</strong>
+                    <span id="ee-wc-status-pill" class="ee-wc-pill ok">안정</span>
+                  </span>
+                  <span id="ee-wc-numbers" class="ee-wc-numbers">0 / 4,000 words (0%)</span>
+                </div>
+                <div class="storage-progress-track">
+                  <div id="ee-wc-fill" class="quota-bar-fill ok" style="width: 0%;"></div>
+                </div>
+                <div id="ee-wc-hint" class="ee-wc-hint">IB Extended Essay 공식 상한은 4,000단어입니다. (참고문헌·부록·제목 페이지 제외)</div>
+              </div>
+            </div>
+
+            <!-- File Upload Section -->
+            <div class="upload-section">
+              <div class="section-bar">
+                <span class="section-label">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                  첨부 학습 자료 (교재 · 슬라이드 · 기출 PDF/이미지)
+                </span>
+                <span id="attachment-count-label" class="save-indicator">0개 첨부됨</span>
+              </div>
+
+              <div id="upload-dropzone" class="dropzone" tabindex="0" role="button" aria-label="PDF 또는 이미지 업로드">
+                <span class="dropzone-icon">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </span>
+                <span class="dropzone-title">클릭하거나 파일을 드래그해서 업로드하세요</span>
+                <span class="dropzone-sub">영문 교재/워크시트/기출문제 사진 (PNG, JPG, WEBP) · PDF 지원 · Ctrl+V 붙여넣기 가능</span>
+                <input id="file-input" type="file" multiple accept="image/*,application/pdf,.pdf" class="hidden" />
+              </div>
+
+              <div id="attachments-grid" class="attachments-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Pane 2: IB AI Study Assistant -->
+        <section id="pane-ai" class="pane pane-ai" aria-label="IB AI 학습 도우미">
+          <div class="ai-header">
+            <div class="ai-header-top">
+              <div class="ai-title">
+                <svg class="ai-sparkle" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 8.6L21 11L14.4 13.4L12 20L9.6 13.4L3 11L9.6 8.6L12 2Z"/></svg>
+                <span id="ai-pane-title-text">IB AI 학습 도우미</span>
+              </div>
+              <span id="ai-context-pill" class="ai-context-pill">자료 대기 중</span>
+            </div>
+
+            <!-- AI Difficulty Selector (Basic / Standard / Advanced) -->
+            <div class="ai-difficulty-bar" role="group" aria-label="AI 학습 및 문제 생성 난이도 선택">
+              <span class="ai-difficulty-label">난이도</span>
+              <div class="ai-difficulty-pills">
+                <button type="button" class="diff-pill" data-difficulty="basic">기본 (개념 확인)</button>
+                <button type="button" class="diff-pill active" data-difficulty="standard">표준 (실전 대비)</button>
+                <button type="button" class="diff-pill" data-difficulty="advanced">심화 (킬러·7점)</button>
+              </div>
+            </div>
+
+            <div id="ib-strategy-banner" class="ib-strategy-banner">
+              <div class="ib-strategy-header-row">
+                <span id="ib-strategy-badge" class="ib-strategy-badge">현재 전략 기준: Mathematics AA HL · 개념·이론 정리 모드</span>
+                <span class="help-tip" tabindex="0" data-tip="과목 계열(과학·수학·인문·언어·EE)과 왼쪽 노트 종류를 조합해 IB 공식 채점 기준에 맞는 전용 AI 전략 버튼을 제공합니다.">?</span>
+              </div>
+              <span id="ib-strategy-text" class="ib-strategy-subtext">Paper 1(No GDC)·Paper 2(GDC) 구분 · Show that 유도·Hence 계단식 연결</span>
+              <div id="ib-strategy-actions" class="ib-strategy-actions"></div>
+            </div>
+
+            <div id="ai-feature-tabs" class="ai-feature-tabs" role="tablist">
+              <button class="ai-tab-btn active" type="button" role="tab" data-ai-tab="summary">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                핵심 요약
+              </button>
+              <button class="ai-tab-btn" type="button" role="tab" data-ai-tab="quiz">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                IB 실전 퀴즈
+              </button>
+              <button class="ai-tab-btn" type="button" role="tab" data-ai-tab="chat">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                1:1 IB 튜터
+              </button>
+            </div>
+          </div>
+
+          <div id="ai-panel-content" class="ai-panel-content"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Dedicated Fullscreen IA · EA Preparation Workspace -->
+    <section id="iaea-workspace" class="iaea-workspace hidden" aria-label="IB IA · EA 대비실">
+      <div class="iaea-topbar">
+        <div class="iaea-topbar-left">
+          <span class="iaea-space-badge">🎯 IA · EA 대비실</span>
+          <div class="iaea-subject-picker-wrap">
+            <span id="iaea-subject-dot" class="subject-dot"></span>
+            <select id="iaea-subject-select" class="iaea-subject-select" aria-label="대비실 과목 선택"></select>
+          </div>
+          <span id="iaea-subject-group-pill" class="badge accent">IB Diploma</span>
+        </div>
+
+        <div class="iaea-subtabs" role="tablist" aria-label="IA · EA 대비실 세부 탭">
+          <button id="btn-iaea-tab-ia" class="iaea-subtab-btn active" type="button" role="tab" aria-selected="true" data-iaea-tab="ia">
+            ① IA 프로젝트 작업실
+          </button>
+          <button id="btn-iaea-tab-ea" class="iaea-subtab-btn" type="button" role="tab" aria-selected="false" data-iaea-tab="ea">
+            ② EA 실전 시험실 (Paper 트레이너)
+          </button>
+        </div>
+      </div>
+
+      <div id="iaea-body" class="iaea-body"></div>
+    </section>
+  </div>
+
+  <!-- IB Subject Manager Modal -->
+  <div id="subject-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="subject-modal-title">
+    <div class="modal-card" style="max-width: 540px;">
+      <div class="modal-header">
+        <h2 id="subject-modal-title">IB 과목 설정 (추가 · 수정 · 삭제)</h2>
+        <button class="btn-icon" type="button" data-close-modal="subject-modal" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-group">
+          <span class="form-label">등록된 IB 과목 목록</span>
+          <div id="subject-manager-list" class="subject-manager-list"></div>
+        </div>
+
+        <div class="divider-line"></div>
+
+        <form id="subject-form" style="display: flex; flex-direction: column; gap: 12px;">
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <span id="subject-form-heading" class="form-label" style="color: var(--accent);">+ 새 IB 과목 추가</span>
+            <button id="btn-cancel-edit-subject" class="btn btn-ghost btn-sm hidden" type="button">수정 취소</button>
+          </div>
+
+          <div class="form-group">
+            <span id="subject-presets-label" class="form-label">기본 IB 과목 빠른 선택 (9종 + 직접 입력)</span>
+            <div id="subject-preset-chips" class="subject-preset-chips" role="group" aria-label="기본 과목 프리셋 선택"></div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="input-subject-name">과목명</label>
+              <input id="input-subject-name" class="form-input" type="text" required placeholder="예: EE, Extended Essay, Biology, Economics, TOK" />
+            </div>
+            <div class="form-group">
+              <label id="label-subject-level" class="form-label" for="select-subject-level">IB 레벨</label>
+              <select id="select-subject-level" class="form-select">
+                <option value="HL">HL (Higher)</option>
+                <option value="SL">SL (Standard)</option>
+                <option value="Core">Core (TOK/EE)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="select-subject-category">AI 평가 전략 (과목군)</label>
+            <select id="select-subject-category" class="form-select">
+              <option value="auto">자동 인식 (과목명 기반 IB Syllabus·Paper·EE 자동 전환)</option>
+              <option value="ee">IB Extended Essay (EE · 소논문 전담 작성 도우미 모드)</option>
+              <option value="math">IB Mathematics (AA / AI · Paper 1/2 수식·증명 특화)</option>
+              <option value="science">IB Sciences (Physics / Chemistry / Biology · 실험·단위·플래시카드)</option>
+              <option value="humanities">IB Individuals &amp; Societies (History / Economics · OPVL·Historiography)</option>
+              <option value="language">IB Language &amp; Literature (English / Korean · Paper 1 지문분석)</option>
+            </select>
+            <span class="form-hint">
+              새로운 과목(예: Biology, Economics, TOK, Psychology)을 추가해도 <strong>자동 인식</strong>을 선택하면 AI가 해당 IB 과목의 평가 기준에 맞춰 프롬프트를 자동 전환합니다.
+            </span>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">과목 배경색 지정 (파스텔 · 비비드 · 직접 선택)</span>
+            <div class="color-picker-row">
+              <label class="color-picker-input-wrap" title="원하는 배경색 직접 선택">
+                <input id="input-subject-color-picker" type="color" value="#059669" aria-label="배경색 직접 선택" />
+                <span id="subject-color-hex">#059669</span>
+              </label>
+            </div>
+            <div class="palette-group">
+              <span class="palette-label">파스텔</span>
+              <div id="subject-pastel-swatches" class="color-swatches"></div>
+            </div>
+            <div class="palette-group">
+              <span class="palette-label">비비드</span>
+              <div id="subject-vivid-swatches" class="color-swatches"></div>
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px;">
+            <button id="btn-submit-subject" class="btn btn-primary" type="submit">과목 추가</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="subject-modal">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unified Settings Modal (UI Theme · Gemini API · Chat Profile · Data Backup) -->
+  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-card" style="max-width: 580px;">
+      <div class="modal-header">
+        <h2 id="settings-modal-title">통합 설정 (StudyMate IB)</h2>
+        <button class="btn-icon" type="button" data-close-modal="settings-modal" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- Unified Settings Tab Navigation -->
+      <div id="settings-tabs" class="settings-tabs" role="tablist">
+        <button type="button" class="settings-tab-btn active" role="tab" data-settings-tab="theme">UI 테마 색상</button>
+        <button type="button" class="settings-tab-btn" role="tab" data-settings-tab="api">Gemini API · 모델</button>
+        <button type="button" class="settings-tab-btn" role="tab" data-settings-tab="chat">스터디 채팅</button>
+        <button type="button" class="settings-tab-btn" role="tab" data-settings-tab="data">데이터 백업</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Tab 1: Fixed App UI Theme Color -->
+        <div class="settings-section" data-settings-panel="theme">
+          <div class="form-group">
+            <span class="form-label">앱 기본 UI 테마 색상 (고정 포인트 컬러)</span>
+            <span class="form-hint">
+              상단 헤더 강조선, StudyMate IB 로고 배경, 주요 실행 버튼, 활성 메뉴 포인트 컬러에 고정 적용됩니다. (과목을 바꿔도 앱 기본 테마 색상은 유지됩니다.)
+            </span>
+            <div class="color-picker-row" style="margin-top: 8px;">
+              <label class="color-picker-input-wrap" title="앱 기본 테마 색상 직접 선택">
+                <input id="input-app-theme-color" type="color" value="#059669" aria-label="앱 테마 색상 선택" />
+                <span id="app-theme-color-hex">#059669</span>
+              </label>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button id="btn-save-theme-color" class="btn btn-primary btn-sm" type="button">테마 색상 저장</button>
+                <button id="btn-reset-theme-color" class="btn btn-secondary btn-sm" type="button">기본값 초기화</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 6px;">
+            <span class="form-label">추천 테마 프리셋</span>
+            <div id="app-theme-presets" class="theme-presets-grid"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Gemini API & AI Models -->
+        <div class="settings-section hidden" data-settings-panel="api">
+          <div class="form-group">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <label class="form-label" for="input-api-key">Google Gemini API Key</label>
+              <button id="btn-reopen-onboarding" class="btn btn-ghost btn-sm" type="button" style="padding: 2px 8px; font-size: 11.5px;">설정 가이드 다시 보기</button>
+            </div>
+            <div class="input-with-btn">
+              <input id="input-api-key" class="form-input" type="password" autocomplete="off" placeholder="AIzaSy... 형태의 API 키 입력" />
+              <button id="btn-toggle-key-visibility" class="btn btn-secondary btn-sm" type="button">보기</button>
+            </div>
+            <span class="form-hint">
+              API 키는 서버로 전송되지 않고 현재 브라우저의 <code>localStorage</code>에만 안전하게 저장됩니다.
+            </span>
+            <details class="guide-accordion">
+              <summary>발급 및 설정 방법 보기 (무료 · 카드 등록 불필요)</summary>
+              <ol class="guide-steps-list">
+                <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio (aistudio.google.com/apikey)</a>에 접속해 구글 계정으로 로그인하세요.</li>
+                <li><strong>'API 키 만들기 (Create API key)'</strong>를 클릭해 생성된 <code>AIza...</code> 키를 복사하세요. (무료 등급으로 신용카드 등록 불필요)</li>
+                <li>위 입력칸에 붙여넣고 아래 <strong>'연결 테스트'</strong> 버튼으로 정상 작동(초록색 안내)을 확인한 뒤 <strong>'설정 저장'</strong>을 누르세요.</li>
+              </ol>
+            </details>
+          </div>
+
+          <div class="form-group">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <label class="form-label" for="select-model">사용할 Gemini 모델</label>
+              <button id="btn-refresh-models" class="btn btn-ghost btn-sm" type="button" style="padding: 2px 8px; font-size: 11.5px;">모델 목록 불러오기</button>
+            </div>
+            <select id="select-model" class="form-select">
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (기본 추천 · 초고속 멀티모달)</option>
+              <option value="gemini-3-flash-preview">gemini-3-flash-preview (Gemini 3 Flash · 고성능 멀티모달)</option>
+              <option value="custom">직접 모델명 입력...</option>
+            </select>
+            <span id="model-fetch-status" class="form-hint">API 키를 입력하면 사용 가능한 모델 목록을 자동으로 불러옵니다.</span>
+            <input id="input-custom-model" class="form-input hidden" type="text" placeholder="예: gemini-3-flash-preview" style="margin-top: 6px;" />
+            <details class="guide-accordion">
+              <summary>AI 모델 선택 가이드 보기</summary>
+              <p class="guide-acc-text">
+                기본 권장 모델(<code>gemini-3.5-flash-lite</code>)이 응답 속도와 무료 일일 한도 면에서 가장 안정적입니다.
+                고난도 IB Math HL 증명이나 대용량 논문 심층 분석이 필요할 때만 <code>gemini-3-flash-preview</code>로 전환해 사용하세요.
+              </p>
+            </details>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <button id="btn-test-api" class="btn btn-secondary btn-sm" type="button">연결 테스트</button>
+            <button id="btn-clear-api" class="btn btn-ghost btn-sm" type="button">저장된 키 삭제</button>
+          </div>
+
+          <div id="api-test-alert" class="alert-box hidden"></div>
+        </div>
+
+        <!-- Tab 3: Study Chat Profile (Optional) -->
+        <div class="settings-section hidden" data-settings-panel="chat">
+          <div class="form-group">
+            <label class="form-label" for="input-chat-nickname">스터디 채팅 닉네임 <span style="font-weight: 500; color: var(--text-muted);">(선택 사항)</span></label>
+            <input id="input-chat-nickname" class="form-input" type="text" maxlength="24" placeholder="예: IB_Math_Master, 지민" />
+            <span class="form-hint">실시간 스터디 채팅방에서 다른 사용자에게 표시되는 이름입니다.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="input-firebase-url">Firebase Realtime Database URL <span style="font-weight: 500; color: var(--text-muted);">(선택 사항)</span></label>
+            <input id="input-firebase-url" class="form-input" type="url" placeholder="https://your-project.firebaseio.com (미입력 시 개인 학습 전용)" />
+            <details class="guide-accordion">
+              <summary>스터디 채팅용 Firebase URL 설정법 보기 (선택 사항)</summary>
+              <p class="guide-acc-text">
+                친구들과 실시간 스터디 채팅방을 쓰려는 경우에만 설정하세요.
+                <a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer">Firebase Console</a> → 프로젝트 생성 → <strong>Realtime Database</strong> 만들기 후 발급된 <code>https://...firebaseio.com</code> 주소를 입력하면 됩니다.
+              </p>
+            </details>
+          </div>
+        </div>
+
+        <!-- Tab 4: Data Backup, Storage & PWA -->
+        <div class="settings-section hidden" data-settings-panel="data">
+          <div class="form-group">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+              <span class="form-label">브라우저 저장 공간 (IndexedDB)</span>
+              <span id="storage-usage-percent" class="badge">계산 중...</span>
+            </div>
+            <div class="storage-meter-card">
+              <div class="storage-progress-track">
+                <div id="storage-progress-fill" class="storage-progress-fill" style="width: 0%;"></div>
+              </div>
+              <div class="storage-stats-row">
+                <span id="storage-used-text">사용 중: 계산 중...</span>
+                <span id="storage-remain-text">여유 공간: 계산 중...</span>
+              </div>
+              <div id="storage-app-detail" class="storage-app-detail">앱 내 첨부 파일 용량 계산 중...</div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">학습 노트 · 오답 · 성적 기록 백업 및 복원</span>
+            <span class="form-hint">특정 과목 또는 전체 학습 데이터(노트·오답 클리닉·성적표 기록 포함)를 JSON 파일로 백업하고 복원할 수 있습니다.</span>
+            <select id="select-backup-scope" class="form-select" style="margin-top: 4px;" aria-label="백업 및 정리 대상 선택">
+              <option value="all">전체 학습 데이터 (모든 IB 과목)</option>
+            </select>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+              <button id="btn-export-data" class="btn btn-secondary btn-sm" type="button">JSON 백업 내보내기</button>
+              <button id="btn-import-data" class="btn btn-secondary btn-sm" type="button">백업 불러오기</button>
+              <button id="btn-clear-scope-data" class="btn btn-danger btn-sm" type="button">선택 과목 비우기</button>
+              <button id="btn-restore-samples" class="btn btn-ghost btn-sm" type="button">IB 샘플 복원</button>
+              <input id="import-file-input" type="file" accept="application/json,.json" class="hidden" />
+            </div>
+          </div>
+
+          <div class="divider-line"></div>
+          <div id="pwa-install-section" class="form-group">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+              <div>
+                <span class="form-label">앱으로 설치하기 (PWA · 오프라인 지원)</span>
+                <div id="pwa-install-status" class="form-hint">PC, 태블릿, 스마트폰에 독립 앱으로 설치해 오프라인에서도 저장된 노트를 열람할 수 있습니다.</div>
+              </div>
+              <button id="btn-install-pwa" class="btn btn-primary btn-sm hidden" type="button">기기에 앱으로 설치</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="settings-modal">닫기</button>
+        <button id="btn-save-settings" class="btn btn-primary" type="button">설정 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Attachment Preview Modal -->
+  <div id="preview-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title">
+    <div class="modal-card modal-preview">
+      <div class="modal-header">
+        <h2 id="preview-modal-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">파일 미리보기</h2>
+        <button class="btn-icon" type="button" data-close-modal="preview-modal" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="preview-modal-body" class="modal-preview-body"></div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-card" style="max-width: 420px;">
+      <div class="modal-header">
+        <h2 id="confirm-modal-title">확인</h2>
+        <button class="btn-icon" type="button" data-close-modal="confirm-modal" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-modal-message" style="margin: 0; font-size: 14px; color: var(--text-secondary); line-height: 1.55;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="confirm-modal">취소</button>
+        <button id="btn-confirm-ok" class="btn btn-danger" type="button">삭제</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- First-Visit Onboarding Modal -->
+  <div id="onboarding-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="onboarding-modal-title">
+    <div class="modal-card" style="max-width: 540px;">
+      <div class="modal-header">
+        <h2 id="onboarding-modal-title">환영합니다! 1분 만에 AI 학습 시작하기</h2>
+        <button class="btn-icon" type="button" data-close-modal="onboarding-modal" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p style="margin: 0; font-size: 13.5px; color: var(--text-secondary); line-height: 1.55;">
+          <strong>IB StudyMate</strong>는 무료 Google Gemini API 키만 연결하면 교과서 사진·PDF 분석, 과목·노트별 IB 평가 전략, 오답 클리닉, EE 소논문 첨삭까지 모두 바로 사용할 수 있습니다.
+        </p>
+
+        <div class="onboarding-steps">
+          <div class="onboarding-step">
+            <span class="onboarding-num">1</span>
+            <div>
+              <strong>Google AI Studio에서 무료 API 키 발급</strong>
+              <p><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> 접속 → 로그인 → <em>Create API key</em> 클릭 후 <code>AIza...</code> 키 복사 (신용카드 등록 불필요)</p>
+            </div>
+          </div>
+          <div class="onboarding-step">
+            <span class="onboarding-num">2</span>
+            <div>
+              <strong>[API 키 설정]에 붙여넣고 연결 테스트</strong>
+              <p>상단 <strong>API 키 설정</strong>에 붙여넣고 <strong>연결 테스트</strong>로 초록색 성공 메시지를 확인하세요. 기본 모델(<code>gemini-3.5-flash-lite</code>)이 자동 선택됩니다.</p>
+            </div>
+          </div>
+          <div class="onboarding-step">
+            <span class="onboarding-num">3</span>
+            <div>
+              <strong>과목·노트 종류 선택 후 PDF·사진 업로드</strong>
+              <p>과목(Math·Physics·History·EE 등)과 노트 종류(개념·기출·IA·에세이/IO)를 고르면 IB 채점 기준에 맞는 AI 평가 전략군이 자동으로 활성화됩니다.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button id="btn-onboarding-help" class="btn btn-ghost btn-sm" type="button">전체 기능 둘러보기</button>
+        <div style="display: flex; gap: 8px;">
+          <button id="btn-onboarding-later" class="btn btn-secondary" type="button">나중에 하기</button>
+          <button id="btn-onboarding-go-settings" class="btn btn-primary" type="button">지금 API 키 설정하기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Feature Help / Interactive User Guide Modal -->
+  <div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="modal-card guide-simple-modal">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+          <h2 id="help-modal-title">IB StudyMate 사용 가이드</h2>
+          <span class="badge accent">위치 안내 · 바로 실행</span>
+        </div>
+        <button class="btn-icon" type="button" data-close-modal="help-modal" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="guide-intro-text">
+          각 기능 카드의 <strong>[📍 위치 보기]</strong>를 누르면 실제 화면의 해당 버튼 위치로 이동해 테두리가 빛나며 안내되고, <strong>[▶ 바로 사용하기]</strong>를 누르면 해당 기능이 즉시 열립니다.
+        </p>
+        <div id="guide-cards-grid" class="guide-cards-grid"></div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button id="btn-help-open-onboarding" class="btn btn-secondary btn-sm" type="button">API 초기 설정 가이드 보기</button>
+        <button class="btn btn-primary" type="button" data-close-modal="help-modal">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 100-Point Score Converter & Custom Weighted Score Modal -->
+  <div id="score-calc-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="score-calc-modal-title">
+    <div class="modal-card" style="max-width: 600px;">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+          <h2 id="score-calc-modal-title">100점 만점 점수 환산 계산기</h2>
+          <span id="score-calc-subject-pill" class="badge accent">Mathematics AA HL</span>
+        </div>
+        <button class="btn-icon" type="button" data-close-modal="score-calc-modal" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Score Calculator Mode Switcher -->
+        <div class="score-mode-tabs" role="tablist" aria-label="점수 계산 모드 전환">
+          <button type="button" class="score-mode-tab active" role="tab" aria-selected="true" data-score-tab="single">단일 시험 100점 환산</button>
+          <button type="button" class="score-mode-tab" role="tab" aria-selected="false" data-score-tab="weighted">지필 · 수행 반영 비율 계산</button>
+        </div>
+
+        <!-- Tab 1: Single Exam 100-Point Converter -->
+        <div id="score-tab-single" class="score-tab-panel">
+        <form id="score-calc-form" class="score-calc-form" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="input-score-label">시험 / 평가 항목명 <span style="font-weight: 500; color: var(--text-muted);">(선택)</span></label>
+            <input id="input-score-label" class="form-input" type="text" placeholder="예: Paper 1 기출, 단원 평가, Mock Exam" />
+          </div>
+
+          <div class="score-inputs-grid">
+            <div class="form-group">
+              <label class="form-label" for="input-score-max">만점 점수</label>
+              <input id="input-score-max" class="form-input" type="number" step="any" min="0.1" placeholder="예: 45, 80, 110" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="input-score-user">내 점수 (사용자 점수)</label>
+              <input id="input-score-user" class="form-input" type="number" step="any" min="0" placeholder="예: 36" />
+            </div>
+            <button id="btn-calc-score" class="btn btn-primary" type="submit" style="height: 41px; align-self: end;">환산</button>
+          </div>
+        </form>
+
+        <div id="score-calc-error" class="alert-box error hidden"></div>
+
+        <div id="score-calc-result" class="score-result-card hidden">
+          <div class="score-result-top">
+            <div>
+              <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 600;">100점 만점 환산 결과</div>
+              <div id="score-result-value" class="score-result-value">80.0점 <span class="score-result-denom">/ 100점</span></div>
+            </div>
+            <button id="btn-save-score-record" class="btn btn-primary btn-sm" type="button">현재 과목 성적표에 기록</button>
+          </div>
+          <div id="score-general-grade-box" class="grade-sim-box hidden">
+            <div class="grade-sim-top">
+              <span id="grade-sim-badge" class="badge accent">예상 1등급 (5등급제 기준)</span>
+              <div class="sort-toggle" role="group" aria-label="등급제 전환">
+                <button type="button" class="active" data-grade-system="5">5등급제 (2022 개정)</button>
+                <button type="button" data-grade-system="9">9등급제 (수능)</button>
+              </div>
+            </div>
+            <div id="grade-sim-detail" class="grade-sim-detail"></div>
+          </div>
+          <div class="storage-progress-track">
+            <div id="score-result-fill" class="quota-bar-fill ok" style="width: 80%;"></div>
+          </div>
+          <div class="score-result-meta">
+            <span id="score-result-badge" class="ee-wc-pill ok">최상위권 (IB 7점권 참고)</span>
+            <span id="score-result-raw" class="result-meta">원점수 36 / 45</span>
+          </div>
+        </div>
+        </div>
+
+        <!-- Tab 2: Custom Per-Subject Written vs Performance Ratio Calculator -->
+        <div id="score-tab-weighted" class="score-tab-panel hidden">
+          <div class="weight-presets-row">
+            <span class="form-label" style="margin: 0; font-size: 12px;">빠른 비율 프리셋</span>
+            <div class="weight-preset-btns">
+              <button type="button" class="btn btn-secondary btn-sm" data-weight-preset="60-40">지필 60% · 수행 40%</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-weight-preset="70-30">지필 70% · 수행 30%</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-weight-preset="50-50">지필 50% · 수행 50%</button>
+            </div>
+          </div>
+
+          <div class="weight-slider-card">
+            <div class="weight-slider-labels">
+              <span>지필평가 <strong id="weight-written-label">60%</strong></span>
+              <span>수행평가 <strong id="weight-perf-label">40%</strong></span>
+            </div>
+            <input id="input-weight-slider" type="range" min="0" max="100" step="5" value="60" class="weight-range-slider" aria-label="지필평가와 수행평가 비율 슬라이더" />
+            <div class="weight-direct-inputs">
+              <label>지필(%) <input id="input-written-pct" type="number" min="0" max="100" value="60" class="form-input weight-num-input" /></label>
+              <label>수행(%) <input id="input-perf-pct" type="number" min="0" max="100" value="40" class="form-input weight-num-input" /></label>
+              <span id="weight-total-badge" class="badge accent">합계 100%</span>
+            </div>
+          </div>
+
+          <div id="weight-warning-box" class="alert-box error hidden"></div>
+
+          <div class="weight-section">
+            <div class="weight-section-head">
+              <span class="form-label" style="margin: 0;">지필평가 세부 항목 (중간 · 기말)</span>
+              <button id="btn-add-written-item" type="button" class="btn btn-ghost btn-sm">+ 지필 항목</button>
+            </div>
+            <div id="weight-written-list" class="weight-items-list"></div>
+          </div>
+
+          <div class="weight-section">
+            <div class="weight-section-head">
+              <span class="form-label" style="margin: 0;">수행평가 세부 항목</span>
+              <button id="btn-add-perf-item" type="button" class="btn btn-ghost btn-sm">+ 수행 항목 추가</button>
+            </div>
+            <div id="weight-perf-list" class="weight-items-list"></div>
+          </div>
+
+          <div id="weight-result-card" class="score-result-card">
+            <div class="score-result-top">
+              <div>
+                <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 600;">과목별 반영 비율 합산 예상 점수</div>
+                <div id="weight-final-value" class="score-result-value">0.0점 <span class="score-result-denom">/ 100점</span></div>
+              </div>
+              <button id="btn-save-weighted-record" class="btn btn-primary btn-sm" type="button">성적표에 기록</button>
+            </div>
+            <div id="weight-result-breakdown" class="result-meta" style="font-size: 12px;">지필 0.0점 + 수행 0.0점</div>
+          </div>
+        </div>
+
+        <div class="divider-line"></div>
+
+        <div class="form-group">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span class="form-label" id="score-history-heading">현재 과목 성적 기록</span>
+            <span id="score-history-avg" class="badge">기록 없음</span>
+          </div>
+          <div id="score-history-list" class="score-history-list"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="score-calc-modal">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Docs Preview & Export Modal -->
+  <div id="gdocs-export-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gdocs-export-modal-title">
+    <div class="modal-card gdocs-preview-modal">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+          <h2 id="gdocs-export-modal-title">Google Docs 내보내기 미리보기</h2>
+          <span id="gdocs-export-meta" class="badge accent">문서 준비됨</span>
+        </div>
+        <button class="btn-icon" type="button" data-close-modal="gdocs-export-modal" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body gdocs-preview-body">
+        <div class="gdocs-title-edit-bar">
+          <label class="form-label" for="input-gdocs-title" style="white-space: nowrap; margin: 0;">문서 제목</label>
+          <input id="input-gdocs-title" class="form-input" type="text" placeholder="내보낼 문서 제목을 입력하세요..." />
+        </div>
+
+        <div class="gdocs-preview-viewport" aria-label="Google Docs 문서 미리보기">
+          <div id="gdocs-preview-page" class="gdocs-a4-page"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer gdocs-preview-footer">
+        <button class="btn btn-ghost btn-sm" type="button" data-close-modal="gdocs-export-modal">닫기</button>
+        <div class="gdocs-footer-actions">
+          <button id="btn-gdocs-download-doc" class="btn btn-secondary btn-sm" type="button">
+            Docs 호환 파일(.doc) 바로 다운로드
+          </button>
+          <button id="btn-gdocs-copy-open" class="btn btn-primary btn-sm" type="button">
+            서식 복사 후 새 Google Docs 열기
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated A4 Print Worksheet Container (Hidden on screen, visible only in @media print) -->
+  <div id="print-sheet" class="print-sheet" aria-hidden="true"></div>
+
+  <!-- First-Visit Curriculum Track Onboarding Launcher -->
+  <div id="track-launcher-overlay" class="track-launcher-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="track-launcher-title">
+    <div class="track-launcher-container">
+      <button id="btn-close-track-launcher" class="btn-icon track-launcher-close hidden" type="button" aria-label="닫기" title="닫기">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="track-launcher-hero">
+        <span class="badge accent">StudyMate 학습 공간 선택</span>
+        <h1 id="track-launcher-title">나의 학습 과정을 선택하고 시작하세요</h1>
+        <p>선택한 과정에 맞춰 과목 목록, AI 학습 전략, 실전 대비실, 점수 환산기가 자동으로 최적화됩니다. (좌측 상단 StudyMate 로고를 클릭해 언제든 변경 가능)</p>
+      </div>
+
+      <div class="track-launcher-grid">
+        <button type="button" class="track-choice-card ib" data-launch-track="ib">
+          <div class="track-choice-icon" aria-hidden="true">🎓</div>
+          <div class="track-choice-badge">International Baccalaureate</div>
+          <h2 class="track-choice-title">IB 과정 (IB Diploma)</h2>
+          <p class="track-choice-desc">IB 디플로마 수강생을 위한 공식 루브릭·실전 기출 중심 AI 학습 워크스페이스</p>
+          <ul class="track-choice-list">
+            <li>IB HL / SL / Core 과목 관리 &amp; 기본 9종 프리셋</li>
+            <li>전용 <strong>IA · EA 대비실</strong> (공식 분량 게이지 · Paper 1/2/3 트레이너)</li>
+            <li>100점 만점 · <strong>IB 7점권 환산기</strong> &amp; Markscheme 약점 복습</li>
+            <li><strong>EE (Extended Essay)</strong> 4,000단어 4단계 분량 관리</li>
+          </ul>
+          <span class="track-choice-cta">IB 과정으로 시작하기 →</span>
+        </button>
+
+        <button type="button" class="track-choice-card general" data-launch-track="general">
+          <div class="track-choice-icon" aria-hidden="true">🏫</div>
+          <div class="track-choice-badge">2022 개정 교육과정 · 내신 · 수능</div>
+          <h2 class="track-choice-title">일반과정 (내신 · 수능 · 세특)</h2>
+          <p class="track-choice-desc">국내 고교 내신·수능·학생부종합전형에 최적화된 한국형 AI 학습 워크스페이스</p>
+          <ul class="track-choice-list">
+            <li>고교 <strong>공통 6종 · 선택 18종</strong> 과목 프리셋 + 직접 입력</li>
+            <li><strong>백지 복습 &amp; 핵심 암기 카드</strong> · ①~⑤ 선지 정오답 분석 AI</li>
+            <li>전용 <strong>내신·수능 대비실</strong> (변형 문제실 · 4대 오답 원인 클리닉)</li>
+            <li><strong>탐구 보고서 · 세특 설계실</strong> &amp; 5등급제·9등급제 시뮬레이터</li>
+          </ul>
+          <span class="track-choice-cta">일반과정으로 시작하기 →</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Beta Test Feedback Modal (Google Sheets Webhook) -->
+  <div id="feedback-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="feedback-modal-title">
+    <div class="modal-card" style="max-width: 520px;">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <h2 id="feedback-modal-title">💬 베타 테스트 피드백 보내기</h2>
+          <span class="badge accent">Beta</span>
+        </div>
+        <button class="btn-icon" type="button" data-close-modal="feedback-modal" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="display: flex; flex-direction: column; gap: 12px;">
+        <p style="margin: 0; font-size: 13px; color: var(--text-secondary); line-height: 1.55;">
+          사용하면서 발견한 버그, 불편한 점, 추가되었으면 하는 기능을 적어 <strong>[🚀 피드백 바로 전송]</strong>을 누르면 구글 시트로 즉시 전달됩니다!
+        </p>
+
+        <div class="form-group">
+          <span class="form-label">피드백 유형</span>
+          <div id="feedback-type-chips" class="note-type-chips" role="group" aria-label="피드백 유형 선택">
+            <button type="button" class="note-type-chip active" data-feedback-type="버그 제보">🐛 버그 제보</button>
+            <button type="button" class="note-type-chip" data-feedback-type="기능 제안">💡 기능 제안</button>
+            <button type="button" class="note-type-chip" data-feedback-type="사용 후기">💬 사용 후기</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="input-feedback-text">상세 내용</label>
+          <textarea id="input-feedback-text" class="form-input" rows="5" placeholder="예: 일반과정 모드에서 점수 환산기 5등급제 기능이 유용해요! / OO 버튼을 눌렀을 때 이런 현상이 생겼어요..." style="resize: vertical; line-height: 1.55;"></textarea>
+        </div>
+
+        <div id="feedback-env-summary" class="form-hint" style="padding: 8px 10px; border-radius: var(--radius-xs); background: var(--bg-surface-subtle); border: 1px solid var(--border-subtle);"></div>
+
+        <div id="feedback-status-msg" class="alert-box hidden" role="status"></div>
+
+        <div id="feedback-fallback-box" class="alert-box error hidden" style="display: flex; flex-direction: column; gap: 8px;">
+          <span id="feedback-fallback-reason"></span>
+          <div style="display: flex; justify-content: flex-end;">
+            <button id="btn-feedback-fallback-copy" class="btn btn-secondary btn-sm" type="button">📋 카톡/DM용 내용 다시 복사</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: space-between;">
+        <button class="btn btn-secondary" type="button" data-close-modal="feedback-modal">닫기</button>
+        <button id="btn-send-feedback" class="btn btn-primary" type="button">🚀 피드백 바로 전송</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Libraries (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
+
+  <!-- App Modules -->
+  <script src="./js/storage.js"></script>
+  <script src="./js/markdown.js"></script>
+  <script src="./js/gemini.js"></script>
+  <script src="./js/sampleData.js"></script>
+  <script src="./js/guide.js"></script>
+  <script src="./js/iaea.js"></script>
+  <script src="./js/feedback.js"></script>
+  <script src="./js/app.js"></script>
+
+  <!-- PWA Service Worker Registration -->
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker
+          .register('./sw.js')
+          .catch(function (err) {
+            console.warn('[IB StudyMate] Service Worker 등록 실패:', err);
+          });
+      });
+    }
+  </script>
+</body>
+</html>

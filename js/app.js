@@ -1,0 +1,5317 @@
+/* ==========================================================================
+   StudyMate IB — Main Application Controller
+   Dynamic IB Subject CRUD + Paper-Specialized AI Assistant + Persistence
+   ========================================================================== */
+
+(function (global) {
+  'use strict';
+
+  const { Storage, Markdown, Gemini, SampleData } = global.StudyApp;
+
+  const LEGACY_COLOR_HEX = {
+    emerald: '#059669',
+    blue: '#2563eb',
+    violet: '#7c3aed',
+    amber: '#d97706',
+    rose: '#e11d48',
+    teal: '#0d9488',
+    indigo: '#4f46e5',
+    orange: '#ea580c',
+  };
+
+  const PASTEL_PALETTE = [
+    { hex: '#dcfce7', label: '민트 파스텔' },
+    { hex: '#dbeafe', label: '스카이 파스텔' },
+    { hex: '#ede9fe', label: '라벤더 파스텔' },
+    { hex: '#fef3c7', label: '버터 파스텔' },
+    { hex: '#ffe4e6', label: '로즈 파스텔' },
+    { hex: '#cffafe', label: '아쿠아 파스텔' },
+  ];
+
+  const VIVID_PALETTE = [
+    { hex: '#059669', label: '에메랄드 비비드' },
+    { hex: '#2563eb', label: '코발트 비비드' },
+    { hex: '#7c3aed', label: '바이올렛 비비드' },
+    { hex: '#d97706', label: '앰버 비비드' },
+    { hex: '#e11d48', label: '크림슨 비비드' },
+    { hex: '#0f766e', label: '딥틸 비비드' },
+  ];
+
+  function getSubjectBgHex(subject) {
+    if (!subject) return '#059669';
+    if (subject.bgColor && /^#[0-9a-f]{6}$/i.test(subject.bgColor)) {
+      return subject.bgColor.toLowerCase();
+    }
+    return LEGACY_COLOR_HEX[subject.color] || '#059669';
+  }
+
+  function hexToRgb(hex) {
+    const clean = String(hex || '#059669').replace('#', '');
+    if (clean.length !== 6) return { r: 5, g: 150, b: 105 };
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16),
+    };
+  }
+
+  function rgbToHex(r, g, b) {
+    const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+    return (
+      '#' +
+      [clamp(r), clamp(g), clamp(b)]
+        .map((v) => v.toString(16).padStart(2, '0'))
+        .join('')
+    );
+  }
+
+  /**
+   * Computes readable foreground text color (#0f172a dark or #ffffff white)
+   * automatically from a hex background color's perceived luminance.
+   */
+  function getContrastTextColor(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return brightness > 0.62 ? '#0f172a' : '#ffffff';
+  }
+
+  /**
+   * Derives a readable accent ink color for text/borders in the current Light/Dark theme
+   * so bright pastels stay legible in Light mode and deep colors stay legible in Dark mode.
+   */
+  function getReadableAccentInk(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+    if (!isDark && brightness > 0.68) {
+      // Darken very bright pastel for readable Light-mode text/border ink
+      return rgbToHex(r * 0.52, g * 0.52, b * 0.52);
+    }
+    if (isDark && brightness < 0.35) {
+      // Lift very dark shade for readable Dark-mode text/border ink
+      return rgbToHex(r + (255 - r) * 0.45, g + (255 - g) * 0.45, b + (255 - b) * 0.45);
+    }
+    return hex;
+  }
+
+  const APP_THEME_PRESETS = [
+    { hex: '#059669', label: '포레스트 그린' },
+    { hex: '#9f1239', label: '버건디 레드' },
+    { hex: '#1e3a8a', label: '네이비 블루' },
+    { hex: '#334155', label: '슬레이트' },
+    { hex: '#4f46e5', label: '딥 인디고' },
+  ];
+
+  function applyFixedAppThemeColor(hex) {
+    const color =
+      hex && /^#[0-9a-f]{6}$/i.test(hex) ? hex.toLowerCase() : Storage.getUiThemeColor();
+    const { r, g, b } = hexToRgb(color);
+    const ink = getReadableAccentInk(color);
+    const { r: ir, g: ig, b: ib } = hexToRgb(ink);
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+    document.body.style.setProperty('--subject-header-accent', color);
+    document.body.style.setProperty('--accent', ink);
+    document.body.style.setProperty(
+      '--accent-hover',
+      isDark
+        ? rgbToHex(ir + (255 - ir) * 0.12, ig + (255 - ig) * 0.12, ib + (255 - ib) * 0.12)
+        : rgbToHex(ir * 0.85, ig * 0.85, ib * 0.85)
+    );
+    document.body.style.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, ${isDark ? 0.16 : 0.12})`);
+    document.body.style.setProperty('--accent-border', `rgba(${r}, ${g}, ${b}, ${isDark ? 0.38 : 0.4})`);
+    document.body.style.setProperty('--accent-ring', `rgba(${r}, ${g}, ${b}, 0.24)`);
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', color);
+  }
+
+  const CATEGORY_LABELS = {
+    auto: 'AI 자동 인식',
+    ee: 'IB Extended Essay (EE 전담)',
+    math: 'IB Mathematics',
+    science: 'IB Sciences',
+    humanities: 'IB Individuals & Societies',
+    language: 'IB Language & Literature',
+  };
+
+  const state = {
+    subjects: [],
+    notes: [],
+    activeSubjectId: null,
+    activeNoteId: null,
+    activeAiTab: 'summary', // 'summary' | 'quiz' | 'chat'
+    editorMode: 'preview', // 'preview' | 'edit' (KaTeX preview default)
+    mobilePane: 'material', // 'material' | 'ai'
+    draggedSubjectId: null,
+    searchQuery: '',
+    quizMode: 'mixed', // 'mixed' | 'mc' | 'short'
+    weaknessSort: 'mistakes', // 'mistakes' | 'importance'
+    loading: {
+      summary: false,
+      quiz: false,
+      chat: false,
+      weakness: false,
+      'ee-rq': false,
+      'ee-rubric': false,
+      'ee-rrs': false,
+      statusText: '',
+    },
+    aiError: {
+      summary: '',
+      quiz: '',
+      weakness: '',
+      'ee-rq': '',
+      'ee-rubric': '',
+      'ee-rrs': '',
+    },
+    editingSubjectId: null,
+    selectedSubjectBg: '#0d9488',
+    pendingAppThemeColor: '#059669',
+    activeSettingsTab: 'theme',
+    activePreviewBlobUrl: null,
+    confirmCallback: null,
+  };
+
+  let saveDebounceTimer = null;
+  let modelFetchDebounceTimer = null;
+  let deferredInstallPrompt = null;
+  let lastConvertedScore = null;
+  let pendingExportKind = null;
+
+  const timerState = {
+    running: false,
+    mode: 'idle', // 'idle' | 'studying' | 'resting'
+    windowFocused: typeof document.hasFocus === 'function' ? document.hasFocus() : true,
+    lastTickAt: 0,
+    intervalId: null,
+    reportScope: 'today', // 'today' | 'all'
+  };
+
+  const FALLBACK_MODELS = [
+    { id: 'gemini-3.5-flash-lite', displayName: '기본 추천 · 초고속 멀티모달' },
+    { id: 'gemini-3-flash-preview', displayName: 'Gemini 3 Flash · 고성능 멀티모달' },
+  ];
+
+  // =========================================================================
+  // DOM & Data Helpers
+  // =========================================================================
+  const $ = (id) => document.getElementById(id);
+
+  function generateId(prefix) {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+
+  function formatTimeAgo(ts) {
+    if (!ts) return '';
+    const diff = Date.now() - ts;
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return '방금 전';
+    if (min < 60) return `${min}분 전`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr}시간 전`;
+    const d = new Date(ts);
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  }
+
+  function showToast(message, type) {
+    const container = $('toast-container');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type || ''}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    const duration = type === 'error' ? 5500 : 3000;
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(8px)';
+      toast.style.transition = 'all 200ms ease';
+      setTimeout(() => toast.remove(), 220);
+    }, duration);
+  }
+
+  function getActiveSubject() {
+    return state.subjects.find((s) => s.id === state.activeSubjectId) || null;
+  }
+
+  function getActiveNote() {
+    return state.notes.find((n) => n.id === state.activeNoteId) || null;
+  }
+
+  function getSubjectNotes(subjectId) {
+    if (!subjectId) return [];
+    const q = state.searchQuery.trim().toLowerCase();
+    return state.notes
+      .filter((n) => n.subject === subjectId)
+      .filter((n) => {
+        if (!q) return true;
+        return (
+          (n.title || '').toLowerCase().includes(q) ||
+          (n.unitTag || '').toLowerCase().includes(q) ||
+          (n.content || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }
+
+  function formatSubjectDisplay(subject) {
+    if (!subject) return '과목 없음';
+    return subject.level ? `${subject.name} ${subject.level}` : subject.name;
+  }
+
+  // =========================================================================
+  // Theme & API Status
+  // =========================================================================
+  function applyTheme(theme) {
+    const t = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+    Storage.setTheme(t);
+    $('icon-moon').classList.toggle('hidden', t === 'dark');
+    $('icon-sun').classList.toggle('hidden', t !== 'dark');
+    applyFixedAppThemeColor(Storage.getUiThemeColor());
+  }
+
+  function updateApiStatusUI() {
+    const hasKey = Boolean(Storage.getApiKey());
+    const btn = $('btn-open-settings');
+    const label = $('api-status-label');
+    btn.classList.toggle('connected', hasKey);
+    btn.title = hasKey
+      ? '통합 설정 (API 연결됨 · UI 테마 · 채팅 · 백업)'
+      : '통합 설정 (API 키 미설정 · UI 테마 · 채팅 · 백업)';
+    label.textContent = '설정';
+    renderQuotaWidget();
+  }
+
+  // =========================================================================
+  // AI Free Tier Quota Status Widget & Popover
+  // =========================================================================
+  let quotaTickInterval = null;
+
+  function getQuotaLevelClass(pct, isRateLimited) {
+    if (isRateLimited || pct >= 90) return 'danger';
+    if (pct >= 70) return 'warn';
+    return 'ok';
+  }
+
+  function renderQuotaWidget() {
+    const pillBtn = $('btn-quota-widget');
+    if (!pillBtn) return;
+
+    const quota = Storage.getQuotaData();
+    const model = Storage.getModel();
+    const limits = Storage.getModelFreeTierLimits(model);
+    const hasKey = Boolean(Storage.getApiKey());
+
+    const rpmCount = quota.recentTimestamps.length;
+    const rpdCount = quota.rpdCount || 0;
+    const rpmPct = Math.min(100, (rpmCount / limits.rpm) * 100);
+    const rpdPct = Math.min(100, (rpdCount / limits.rpd) * 100);
+    const worstPct = Math.max(rpmPct, rpdPct);
+
+    const is429Rpd = quota.last429Type === 'rpd' || rpdCount >= limits.rpd;
+    const is429Rpm = quota.last429Type === 'rpm' || rpmCount >= limits.rpm;
+    const overallLevel = getQuotaLevelClass(worstPct, is429Rpd || is429Rpm);
+
+    // Header compact pill
+    pillBtn.className = `quota-pill ${overallLevel}`;
+    $('quota-pill-label').textContent = `${rpdCount}/${limits.rpd}`;
+    $('quota-mini-fill').style.width = `${Math.max(worstPct > 0 ? 5 : 0, worstPct)}%`;
+
+    // Popover details
+    $('quota-pop-model').textContent = model;
+
+    const badge = $('quota-status-badge');
+    if (!hasKey) {
+      badge.className = 'quota-status-badge warn';
+      badge.textContent = 'API 키 미설정';
+    } else if (is429Rpd) {
+      badge.className = 'quota-status-badge danger';
+      badge.textContent = '일일 한도 초과';
+    } else if (is429Rpm) {
+      badge.className = 'quota-status-badge danger';
+      badge.textContent = '분당 대기 필요';
+    } else if (overallLevel === 'danger') {
+      badge.className = 'quota-status-badge danger';
+      badge.textContent = '한도 임박';
+    } else if (overallLevel === 'warn') {
+      badge.className = 'quota-status-badge warn';
+      badge.textContent = '사용량 주의';
+    } else {
+      badge.className = 'quota-status-badge ok';
+      badge.textContent = '정상';
+    }
+
+    // RPM bar & 60s countdown
+    const rpmLevel = getQuotaLevelClass(rpmPct, is429Rpm);
+    $('quota-rpm-text').textContent = `${rpmCount} / ${limits.rpm}회`;
+    const rpmFill = $('quota-rpm-fill');
+    rpmFill.className = `quota-bar-fill ${rpmLevel}`;
+    rpmFill.style.width = `${rpmPct}%`;
+
+    const countdownEl = $('quota-rpm-countdown');
+    if (rpmCount > 0) {
+      const oldest = Math.min(...quota.recentTimestamps);
+      const secLeft = Math.max(1, Math.ceil((oldest + 60000 - Date.now()) / 1000));
+      countdownEl.textContent = `1분 리셋까지 ${secLeft}초 남음`;
+    } else {
+      countdownEl.textContent = '대기 없음 · 즉시 요청 가능';
+    }
+
+    // RPD bar
+    const rpdLevel = getQuotaLevelClass(rpdPct, is429Rpd);
+    $('quota-rpd-text').textContent = `${rpdCount.toLocaleString()} / ${limits.rpd.toLocaleString()}회`;
+    const rpdFill = $('quota-rpd-fill');
+    rpdFill.className = `quota-bar-fill ${rpdLevel}`;
+    rpdFill.style.width = `${rpdPct}%`;
+    $('quota-rpd-reset').textContent = `기준일(PT): ${quota.dateKey} · 태평양 자정 자동 리셋`;
+
+    // Tokens
+    $('quota-tokens-total').textContent = `${(quota.totalTokens || 0).toLocaleString()} tokens`;
+    $('quota-tokens-breakdown').textContent = `입력 ${(quota.promptTokens || 0).toLocaleString()} · 출력 ${(quota.candidatesTokens || 0).toLocaleString()}`;
+
+    // Manage 1-second ticker when popover is open or active RPM timestamps exist
+    const popOpen = !$('quota-popover').classList.contains('hidden');
+    if ((popOpen || rpmCount > 0) && !quotaTickInterval) {
+      quotaTickInterval = setInterval(renderQuotaWidget, 1000);
+    } else if (!popOpen && rpmCount === 0 && quotaTickInterval) {
+      clearInterval(quotaTickInterval);
+      quotaTickInterval = null;
+    }
+  }
+
+  function closeQuotaPopover() {
+    const pop = $('quota-popover');
+    const btn = $('btn-quota-widget');
+    if (pop) pop.classList.add('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  // =========================================================================
+  // Persistence & Auto-Save
+  // =========================================================================
+  async function persistNote(note, immediate) {
+    if (!note) return;
+    const indicator = $('save-indicator');
+
+    const doSave = async () => {
+      try {
+        const saved = await Storage.saveNote(note);
+        note.updatedAt = saved.updatedAt;
+        if (indicator) indicator.textContent = '자동 저장됨';
+        renderSubjectTabs();
+        renderSidebar();
+        updateContextPill();
+      } catch (err) {
+        console.error(err);
+        if (indicator) indicator.textContent = '저장 오류';
+        showToast('브라우저 저장 중 오류가 발생했습니다.', 'error');
+      }
+    };
+
+    if (immediate) {
+      clearTimeout(saveDebounceTimer);
+      await doSave();
+    } else {
+      if (indicator) indicator.textContent = '저장 중...';
+      clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = setTimeout(doSave, 450);
+    }
+  }
+
+  function persistLastState() {
+    Storage.setLastState({
+      subjectId: state.activeSubjectId,
+      noteId: state.activeNoteId,
+    });
+  }
+
+  // =========================================================================
+  // Rendering — Dynamic IB Subject Tabs & Sidebar
+  // =========================================================================
+  function renderSubjectTabs() {
+    const buildTabHtml = () => {
+      if (state.subjects.length === 0) {
+        return `<span style="padding: 5px 10px; font-size: 12.5px; color: var(--text-muted);">등록된 IB 과목이 없습니다</span>`;
+      }
+      return state.subjects
+        .map((subj) => {
+          const isActive = subj.id === state.activeSubjectId;
+          const count = state.notes.filter((n) => n.subject === subj.id).length;
+          const bgHex = getSubjectBgHex(subj);
+          const fgHex = getContrastTextColor(bgHex);
+          const pillBg = fgHex === '#ffffff' ? 'rgba(255,255,255,0.22)' : 'rgba(15,23,42,0.12)';
+          const activeStyle = isActive
+            ? `style="background-color: ${bgHex}; color: ${fgHex}; border-color: transparent;"`
+            : '';
+          const dotStyle = isActive
+            ? `style="background-color: ${fgHex}; opacity: 0.85;"`
+            : `style="background-color: ${bgHex};"`;
+          const pillStyle = isActive
+            ? `style="background-color: ${pillBg}; color: ${fgHex};"`
+            : '';
+
+          return `
+            <button
+              class="subject-tab ${isActive ? 'active' : ''}"
+              type="button"
+              role="tab"
+              draggable="true"
+              aria-selected="${isActive}"
+              data-subject-id="${Markdown.escapeHtml(subj.id)}"
+              title="클릭하여 전환 · 드래그하거나 ◀ ▶ 버튼으로 순서 변경"
+              ${activeStyle}
+            >
+              <span class="subject-dot" ${dotStyle}></span>
+              <span>${Markdown.escapeHtml(subj.name)}</span>
+              ${subj.level ? `<span class="subject-level-pill" ${pillStyle}>${Markdown.escapeHtml(subj.level)}</span>` : ''}
+              <span class="subject-count" ${pillStyle}>${count}</span>
+            </button>
+          `;
+        })
+        .join('');
+    };
+
+    const desktopTabs = $('desktop-subject-tabs');
+    const mobileTabs = $('mobile-subject-tabs');
+    if (desktopTabs || mobileTabs) {
+      const html = buildTabHtml();
+      if (desktopTabs) desktopTabs.innerHTML = html;
+      if (mobileTabs) mobileTabs.innerHTML = html;
+    }
+
+    // Update ◀ / ▶ move buttons enabled state
+    const activeIdx = state.subjects.findIndex((s) => s.id === state.activeSubjectId);
+    const canMoveLeft = activeIdx > 0;
+    const canMoveRight = activeIdx >= 0 && activeIdx < state.subjects.length - 1;
+    ['btn-move-subject-left', 'btn-move-subject-left-mobile'].forEach((id) => {
+      const el = $(id);
+      if (el) el.disabled = !canMoveLeft;
+    });
+    ['btn-move-subject-right', 'btn-move-subject-right-mobile'].forEach((id) => {
+      const el = $(id);
+      if (el) el.disabled = !canMoveRight;
+    });
+
+    const activeSubject = getActiveSubject();
+    const activeBgHex = getSubjectBgHex(activeSubject);
+
+    const sidebarDot = $('sidebar-subject-dot');
+    const sidebarName = $('sidebar-subject-name');
+    const sidebarTitleRow = sidebarName.closest('.sidebar-title-row');
+
+    sidebarDot.className = 'subject-dot';
+    sidebarDot.style.backgroundColor = activeSubject ? activeBgHex : 'var(--accent)';
+    sidebarName.textContent = activeSubject ? formatSubjectDisplay(activeSubject) : 'IB 과목 없음';
+
+    if (sidebarTitleRow) {
+      sidebarTitleRow.classList.remove('sidebar-subject-banner');
+      sidebarTitleRow.style.backgroundColor = '';
+      sidebarTitleRow.style.color = '';
+      sidebarName.style.color = '';
+    }
+    $('btn-new-note').disabled = !activeSubject;
+
+    const activeNoteCount = state.notes.filter((n) =>
+      state.subjects.some((s) => s.id === n.subject)
+    ).length;
+    $('sidebar-total-info').textContent = `과목 ${state.subjects.length}개 · 노트 ${activeNoteCount}개`;
+
+    renderStrategyBanner();
+    const switcherMenu = $('subject-switcher-menu');
+    if (switcherMenu && !switcherMenu.classList.contains('hidden')) {
+      renderSubjectSwitcherMenu();
+    }
+  }
+
+  function renderSubjectSwitcherMenu() {
+    const menu = $('subject-switcher-menu');
+    if (!menu) return;
+
+    const itemsHtml = state.subjects.length === 0
+      ? '<div style="padding: 10px; font-size: 12px; color: var(--text-muted); text-align: center;">등록된 과목이 없습니다.</div>'
+      : state.subjects.map((subj) => {
+          const isActive = subj.id === state.activeSubjectId;
+          const count = state.notes.filter((n) => n.subject === subj.id).length;
+          const bgHex = getSubjectBgHex(subj);
+          const displayName = formatSubjectDisplay(subj);
+          return `
+            <div class="subject-switcher-row ${isActive ? 'active' : ''}">
+              <button
+                type="button"
+                class="subject-switcher-item"
+                role="option"
+                aria-selected="${isActive ? 'true' : 'false'}"
+                data-switch-subject-id="${Markdown.escapeHtml(subj.id)}"
+              >
+                <span class="subject-dot" style="background-color: ${Markdown.escapeHtml(bgHex)};"></span>
+                <span class="subject-switcher-item-name">${Markdown.escapeHtml(displayName)}</span>
+                <span class="subject-switcher-item-meta">
+                  <span>${count}</span>
+                  ${isActive ? '<span aria-hidden="true">✓</span>' : ''}
+                </span>
+              </button>
+              <div class="subject-switcher-row-actions">
+                <button
+                  type="button"
+                  class="subject-switcher-action-btn"
+                  data-switch-edit-subject="${Markdown.escapeHtml(subj.id)}"
+                  title="과목 이름·색상 수정"
+                  aria-label="${Markdown.escapeHtml(displayName)} 수정"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+                <button
+                  type="button"
+                  class="subject-switcher-action-btn danger"
+                  data-switch-delete-subject="${Markdown.escapeHtml(subj.id)}"
+                  title="과목 삭제"
+                  aria-label="${Markdown.escapeHtml(displayName)} 삭제"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+    menu.innerHTML = `
+      <div class="subject-switcher-list">${itemsHtml}</div>
+      <div class="subject-switcher-divider"></div>
+      <button type="button" class="subject-switcher-add" data-switch-add-subject="true">
+        <span>+ 과목 설정</span>
+      </button>
+    `;
+  }
+
+  function toggleSubjectSwitcher(forceOpen) {
+    const btn = $('btn-subject-switcher');
+    const menu = $('subject-switcher-menu');
+    if (!btn || !menu) return;
+
+    const isOpen = !menu.classList.contains('hidden');
+    const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !isOpen;
+
+    if (nextOpen) {
+      renderSubjectSwitcherMenu();
+      menu.classList.remove('hidden');
+      btn.setAttribute('aria-expanded', 'true');
+    } else {
+      menu.classList.add('hidden');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function ensureNoteType(note) {
+    if (!note) return 'concept';
+    if (!note.noteType || !Gemini.NOTE_TYPE_LABELS[note.noteType]) {
+      note.noteType = Gemini.detectNoteType(note.title, note.unitTag, note.content);
+    }
+    return note.noteType;
+  }
+
+  function renderNoteTypeChips(note) {
+    const chipsContainer = $('note-type-chips');
+    const row = chipsContainer && chipsContainer.closest('.note-type-row');
+    if (!chipsContainer || !row) return;
+
+    if (!note || isActiveSubjectEE()) {
+      row.classList.add('hidden');
+      return;
+    }
+
+    row.classList.remove('hidden');
+    const currentType = ensureNoteType(note);
+    chipsContainer.querySelectorAll('[data-note-type]').forEach((btn) => {
+      const active = btn.dataset.noteType === currentType;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function isGeneralTrack() {
+    return Storage.getCurriculumTrack() === 'general';
+  }
+
+  function applyCurriculumTrackUI() {
+    const gen = isGeneralTrack();
+
+    const brandTitle = $('brand-title-text');
+    if (brandTitle) brandTitle.textContent = 'StudyMate';
+
+    const modeIaeaBtn = $('btn-mode-iaea');
+    if (modeIaeaBtn) {
+      modeIaeaBtn.textContent = gen ? '🏫 내신·수능 대비실' : '🎯 IA · EA 대비실';
+    }
+
+    const aiTitle = $('ai-pane-title-text');
+    if (aiTitle) aiTitle.textContent = gen ? '내신·수능 AI 학습 도우미' : 'IB AI 학습 도우미';
+
+    const levelLabel = $('label-subject-level');
+    const levelSelect = $('select-subject-level');
+    if (levelLabel) levelLabel.textContent = gen ? '교과 구분' : 'IB 레벨';
+    if (levelSelect) {
+      levelSelect.innerHTML = gen
+        ? '<option value="공통">공통 과목</option><option value="일반선택">일반선택</option><option value="진로선택">진로선택</option><option value="융합선택">융합선택</option>'
+        : '<option value="HL">HL (Higher)</option><option value="SL">SL (Standard)</option><option value="Core">Core (TOK/EE)</option>';
+    }
+
+    const presetsLabel = $('subject-presets-label');
+    if (presetsLabel) {
+      presetsLabel.textContent = gen
+        ? '포산고 2022 개정 교육과정 기본 과목 (공통 6 · 선택 18 + 직접 입력)'
+        : '기본 IB 과목 빠른 선택 (9종 + 직접 입력)';
+    }
+
+    const subjModalTitle = $('subject-modal-title');
+    if (subjModalTitle) {
+      subjModalTitle.textContent = gen ? '일반과정 과목 설정 (추가 · 수정 · 삭제)' : 'IB 과목 설정 (추가 · 수정 · 삭제)';
+    }
+
+    const scoreTitle = $('score-calc-modal-title');
+    if (scoreTitle) {
+      scoreTitle.textContent = gen ? '내신·수능 등급컷 & 목표 점수 시뮬레이터' : '100점 만점 점수 환산 계산기';
+    }
+    const scoreLabelInput = $('input-score-label');
+    if (scoreLabelInput) {
+      scoreLabelInput.placeholder = gen ? '예: 1학기 중간고사, 6월 학평, 단원평가' : '예: Paper 1 기출, 단원 평가, Mock Exam';
+    }
+  }
+
+  function openTrackLauncher(allowClose) {
+    const overlay = $('track-launcher-overlay');
+    const closeBtn = $('btn-close-track-launcher');
+    if (!overlay) return;
+    if (closeBtn) closeBtn.classList.toggle('hidden', !allowClose);
+    overlay.classList.remove('hidden');
+  }
+
+  function closeTrackLauncher() {
+    const overlay = $('track-launcher-overlay');
+    if (overlay) overlay.classList.add('hidden');
+  }
+
+  function selectTrackFromLauncher(track) {
+    const nextTrack = track === 'general' ? 'general' : 'ib';
+    const wasFirstSelection = !Storage.hasSelectedTrack();
+    Storage.setCurriculumTrack(nextTrack);
+    applyCurriculumTrackUI();
+
+    state.subjects = Storage.getSubjects(nextTrack);
+    const last = Storage.getLastState(nextTrack);
+    if (last.subjectId && state.subjects.some((s) => s.id === last.subjectId)) {
+      state.activeSubjectId = last.subjectId;
+    } else {
+      state.activeSubjectId = state.subjects[0]?.id || null;
+    }
+    state.activeNoteId = null;
+
+    renderSubjectTabs();
+    renderSidebar();
+    renderWorkspace();
+    renderTimerUI();
+    if (global.StudyApp && global.StudyApp.IAEA) {
+      global.StudyApp.IAEA.onSubjectChanged();
+    }
+    closeTrackLauncher();
+
+    showToast(
+      nextTrack === 'general'
+        ? '일반과정 모드(내신·수능·세특)로 시작합니다!'
+        : 'IB Diploma 과정 모드로 시작합니다!',
+      'success'
+    );
+
+    if (wasFirstSelection && !Storage.getApiKey() && !Storage.isOnboardingDismissed()) {
+      setTimeout(() => openModal('onboarding-modal'), 260);
+    }
+  }
+
+  function switchCurriculumTrack(track) {
+    const nextTrack = track === 'general' ? 'general' : 'ib';
+    if (Storage.getCurriculumTrack() === nextTrack) return;
+
+    if (timerState.running) {
+      flushStudyTimerDelta();
+    }
+
+    Storage.setCurriculumTrack(nextTrack);
+    applyCurriculumTrackUI();
+
+    state.subjects = Storage.getSubjects(nextTrack);
+    const last = Storage.getLastState(nextTrack);
+    if (last.subjectId && state.subjects.some((s) => s.id === last.subjectId)) {
+      state.activeSubjectId = last.subjectId;
+    } else {
+      state.activeSubjectId = state.subjects[0]?.id || null;
+    }
+    state.activeNoteId = null;
+    state.searchQuery = '';
+    const searchEl = $('note-search-input');
+    if (searchEl) searchEl.value = '';
+
+    renderSubjectTabs();
+    renderSidebar();
+    renderWorkspace();
+    renderTimerUI();
+    if (global.StudyApp && global.StudyApp.IAEA) {
+      global.StudyApp.IAEA.onSubjectChanged();
+    }
+    showToast(
+      nextTrack === 'general'
+        ? '일반과정 모드(내신·수능·세특)로 전환되었습니다.'
+        : 'IB Diploma 과정 모드로 전환되었습니다.',
+      'success'
+    );
+  }
+
+  function renderStrategyBanner() {
+    const activeSubject = getActiveSubject();
+    if (!activeSubject) return;
+    const note = getActiveNote();
+    const noteType = ensureNoteType(note);
+    const matrix = isGeneralTrack()
+      ? Gemini.getGeneralStrategyMatrix(activeSubject)
+      : Gemini.getStrategyMatrix(activeSubject, noteType);
+
+    $('ib-strategy-badge').textContent = matrix.badgeLabel || matrix.badge || '';
+    $('ib-strategy-text').textContent = matrix.subtext || '';
+
+    const actionsEl = $('ib-strategy-actions');
+    if (!actionsEl) return;
+
+    if (!matrix.actions || matrix.actions.length === 0) {
+      actionsEl.innerHTML = '';
+      actionsEl.classList.add('hidden');
+      return;
+    }
+
+    const nums = ['①', '②', '③', '④'];
+    actionsEl.classList.remove('hidden');
+    actionsEl.innerHTML = matrix.actions
+      .map(
+        (act, idx) => `
+          <button type="button" class="strategy-action-btn" data-strategy-action="${Markdown.escapeHtml(act.id)}" title="${Markdown.escapeHtml(act.promptFocus)}">
+            <span class="strategy-num">${nums[idx] || idx + 1}</span>
+            <span>${Markdown.escapeHtml(act.label)}</span>
+          </button>
+        `
+      )
+      .join('');
+  }
+
+  function renderSidebar() {
+    const listEl = $('note-list');
+    const activeSubject = getActiveSubject();
+
+    if (!activeSubject) {
+      listEl.innerHTML = `<div style="padding: 24px 12px; text-align: center; font-size: 13px; color: var(--text-muted);">상단 [과목 관리]에서 IB 과목을 먼저 추가해 주세요.</div>`;
+      return;
+    }
+
+    const notes = getSubjectNotes(activeSubject.id);
+
+    if (notes.length === 0) {
+      listEl.innerHTML = state.searchQuery.trim()
+        ? `<div style="padding: 24px 12px; text-align: center; font-size: 13px; color: var(--text-muted);">검색 결과가 없습니다.</div>`
+        : `<div style="padding: 24px 12px; text-align: center; font-size: 13px; color: var(--text-muted);">등록된 ${Markdown.escapeHtml(formatSubjectDisplay(activeSubject))} 노트가 없습니다.<br/>상단 [새 노트]를 눌러 시작하세요.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = notes
+      .map((note) => {
+        const isActive = note.id === state.activeNoteId;
+        const preview = (note.content || '')
+          .replace(/[#*`>$]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 48);
+        const attachCount = (note.attachments || []).length;
+        const badges = [];
+        if (note.unitTag) {
+          badges.push(`<span class="badge accent">${Markdown.escapeHtml(note.unitTag)}</span>`);
+        }
+        if (attachCount > 0) {
+          badges.push(`<span class="badge">첨부 ${attachCount}</span>`);
+        }
+        if (note.summary) {
+          badges.push(`<span class="badge">요약</span>`);
+        }
+        if (note.quiz) {
+          badges.push(`<span class="badge">퀴즈</span>`);
+        }
+
+        return `
+          <button type="button" class="note-card ${isActive ? 'active' : ''}" data-note-id="${Markdown.escapeHtml(note.id)}">
+            <div class="note-card-top">
+              <span class="note-card-title">${Markdown.escapeHtml(note.title || '제목 없는 학습 노트')}</span>
+            </div>
+            <div class="note-card-preview">${Markdown.escapeHtml(preview || (attachCount > 0 ? `첨부 파일 ${attachCount}개` : '영문 자료를 입력하거나 PDF/이미지를 첨부하세요'))}</div>
+            <div class="note-card-meta">
+              <div class="note-badges">${badges.join('')}</div>
+              <span>${formatTimeAgo(note.updatedAt)}</span>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  // =========================================================================
+  // Rendering — Workspace & Material Editor
+  // =========================================================================
+  function updateContextPill() {
+    const note = getActiveNote();
+    const pill = $('ai-context-pill');
+    if (!note) {
+      pill.textContent = '노트 없음';
+      return;
+    }
+    const textLen = (note.content || '').trim().length;
+    const fileLen = (note.attachments || []).length;
+    const parts = [];
+    if (textLen > 0) parts.push(`텍스트 ${textLen.toLocaleString()}자`);
+    if (fileLen > 0) parts.push(`파일 ${fileLen}개`);
+    pill.textContent = parts.length > 0 ? `근거: ${parts.join(' · ')}` : '자료를 입력해 주세요';
+  }
+
+  function renderAttachments(note) {
+    const grid = $('attachments-grid');
+    const files = note.attachments || [];
+    $('attachment-count-label').textContent = `${files.length}개 첨부됨`;
+
+    if (files.length === 0) {
+      grid.innerHTML = '';
+      return;
+    }
+
+    grid.innerHTML = files
+      .map((file) => {
+        const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+        const isLarge = (file.size || 0) > 20 * 1024 * 1024;
+        const thumbHtml = isPdf
+          ? `<div class="pdf-thumb">
+               <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6"/><path d="M9 11h6"/></svg>
+               <span>${isLarge ? '대용량 PDF' : 'PDF 문서'}</span>
+             </div>`
+          : `<img src="${file.dataUrl}" alt="${Markdown.escapeHtml(file.name)}" loading="lazy" />`;
+
+        return `
+          <div class="attachment-card" data-preview-file="${Markdown.escapeHtml(file.id)}" title="${Markdown.escapeHtml(file.name)} 클릭하여 미리보기">
+            <button type="button" class="attachment-remove" data-remove-file="${Markdown.escapeHtml(file.id)}" aria-label="파일 삭제" title="삭제">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+            <div class="attachment-thumb">${thumbHtml}</div>
+            <div class="attachment-info">
+              <span class="attachment-name">${Markdown.escapeHtml(file.name)}</span>
+              <span class="attachment-size">${formatBytes(file.size)}${isLarge ? ' · File API' : ''}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function renderEditorMode(note) {
+    const isPreview = state.editorMode === 'preview';
+    $('btn-mode-edit').classList.toggle('active', !isPreview);
+    $('btn-mode-preview').classList.toggle('active', isPreview);
+    $('note-content-input').classList.toggle('hidden', isPreview);
+    $('note-content-preview').classList.toggle('hidden', !isPreview);
+
+    if (isPreview && note) {
+      const content = (note.content || '').trim();
+      $('note-content-preview').innerHTML = content
+        ? Markdown.render(content)
+        : '<p style="color: var(--text-muted);">미리볼 텍스트가 없습니다. [편집] 모드에서 내용을 입력해 주세요.</p>';
+    }
+  }
+
+  function isActiveSubjectEE() {
+    return Gemini.isEESubject(getActiveSubject());
+  }
+
+  function countWordsForEE(text) {
+    const cleaned = String(text || '')
+      .replace(/```[\s\S]*?```/g, (m) => m.replace(/```/g, ' '))
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/[*_`~>|]/g, ' ')
+      .trim();
+    if (!cleaned) return 0;
+    return cleaned.split(/\s+/).filter(Boolean).length;
+  }
+
+  function renderEEWordCount(note) {
+    const bar = $('ee-wordcount-bar');
+    if (!bar) return;
+
+    if (!isActiveSubjectEE() || !note) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    const rawText = String(note.content || '');
+    const words = countWordsForEE(rawText);
+    const charNoSpace = rawText.replace(/\s+/g, '').length;
+    const limit = 4000;
+    const pct = Math.min(100, (words / limit) * 100);
+    const pctText = ((words / limit) * 100).toFixed(1);
+
+    let level = 'low';
+    let pillLabel = '부족';
+    let hint = '부족 (초안 작성 중 · 논증 보강 필요)';
+
+    if (words > 4000) {
+      const over = words - 4000;
+      level = 'danger';
+      pillLabel = `초과 (+${over.toLocaleString()})`;
+      hint = `초과 (4,000단어 상한 초과 · 분량 축약 필수 — 현재 ${over.toLocaleString()}단어 초과)`;
+    } else if (words >= 3500) {
+      const remain = 4000 - words;
+      level = 'ok';
+      pillLabel = '양호';
+      hint = `양호 (제출 적정 분량 · 상한까지 ${remain.toLocaleString()}단어 여유)`;
+    } else if (words >= 2500) {
+      const toGood = 3500 - words;
+      level = 'warn';
+      pillLabel = '미달';
+      hint = `미달 (권장 분량까지 조금 더 보충 필요 · 적정 분량까지 ${toGood.toLocaleString()}단어 남음)`;
+    }
+
+    bar.className = `ee-wordcount-bar ${level}`;
+    const pill = $('ee-wc-status-pill');
+    pill.className = `ee-wc-pill ${level}`;
+    pill.textContent = pillLabel;
+    $('ee-wc-numbers').textContent = `${words.toLocaleString()} / 4,000 words (${pctText}%) · ${charNoSpace.toLocaleString()}자`;
+
+    const fill = $('ee-wc-fill');
+    fill.className = `quota-bar-fill ${level}`;
+    fill.style.width = `${pct}%`;
+    $('ee-wc-hint').textContent = hint;
+  }
+
+  function renderWorkspace() {
+    const activeSubject = getActiveSubject();
+    const note = getActiveNote();
+    const emptyEl = $('empty-workspace');
+    const paneMaterial = $('pane-material');
+    const paneAi = $('pane-ai');
+
+    if (!activeSubject) {
+      emptyEl.classList.remove('hidden');
+      paneMaterial.classList.add('hidden');
+      paneAi.classList.add('hidden');
+      $('empty-subject-title').textContent = '등록된 IB 과목이 없습니다';
+      $('empty-subject-desc').textContent = '과목 관리에서 Mathematics AA HL, Physics, History 등 원하는 IB 과목을 추가해 학습을 시작하세요.';
+      $('btn-empty-new-note').textContent = '+ IB 과목 추가하기';
+      return;
+    }
+
+    if (!note) {
+      emptyEl.classList.remove('hidden');
+      paneMaterial.classList.add('hidden');
+      paneAi.classList.add('hidden');
+      const hasNotes = getSubjectNotes(activeSubject.id).length > 0;
+      if (hasNotes) {
+        $('empty-subject-title').textContent = '학습할 노트를 선택해 주세요';
+        $('empty-subject-desc').textContent = `왼쪽 ${formatSubjectDisplay(activeSubject)} 목록에서 노트를 클릭해 열람하거나, 새 학습 노트를 만들어 IB AI 학습을 시작해 보세요.`;
+        $('btn-empty-new-note').textContent = '+ 새 학습 노트 만들기';
+      } else {
+        $('empty-subject-title').textContent = `아직 등록된 ${formatSubjectDisplay(activeSubject)} 노트가 없습니다`;
+        $('empty-subject-desc').textContent = '영문 교재, 슬라이드, 워크시트, 기출문제(PDF/이미지/텍스트)를 업로드하고 IB 평가 기준에 맞춘 AI 학습을 시작해 보세요.';
+        $('btn-empty-new-note').textContent = '+ 첫 학습 노트 만들기';
+      }
+      return;
+    }
+
+    emptyEl.classList.add('hidden');
+    paneMaterial.classList.remove('hidden');
+    paneAi.classList.remove('hidden');
+
+    $('note-title-input').value = note.title || '';
+    $('note-unit-input').value = note.unitTag || '';
+    $('note-content-input').value = note.content || '';
+    $('save-indicator').textContent = '자동 저장됨';
+
+    renderEditorMode(note);
+    renderNoteTypeChips(note);
+    renderStrategyBanner();
+    renderEEWordCount(note);
+    renderAttachments(note);
+    updateContextPill();
+    renderAiPanel();
+  }
+
+  // =========================================================================
+  // Rendering — IB AI Panels (Exam Prep Mode & Extended Essay Dedicated Mode)
+  // =========================================================================
+  function renderAiTabs() {
+    const tabsEl = $('ai-feature-tabs');
+    if (!tabsEl) return;
+
+    const isEE = isActiveSubjectEE();
+    tabsEl.classList.toggle('ee-mode', isEE);
+    tabsEl.classList.toggle('four-tabs', !isEE);
+
+    if (isEE) {
+      if (!['ee-rq', 'ee-rubric', 'ee-rrs', 'chat'].includes(state.activeAiTab)) {
+        state.activeAiTab = 'ee-rq';
+      }
+      tabsEl.innerHTML = `
+        <button class="ai-tab-btn ${state.activeAiTab === 'ee-rq' ? 'active' : ''}" type="button" role="tab" data-ai-tab="ee-rq">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          RQ &amp; 목차
+        </button>
+        <button class="ai-tab-btn ${state.activeAiTab === 'ee-rubric' ? 'active' : ''}" type="button" role="tab" data-ai-tab="ee-rubric">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          루브릭 첨삭
+        </button>
+        <button class="ai-tab-btn ${state.activeAiTab === 'ee-rrs' ? 'active' : ''}" type="button" role="tab" data-ai-tab="ee-rrs">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          RRS 성찰
+        </button>
+        <button class="ai-tab-btn ${state.activeAiTab === 'chat' ? 'active' : ''}" type="button" role="tab" data-ai-tab="chat">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          EE 멘토
+        </button>
+      `;
+    } else {
+      if (!['summary', 'quiz', 'weakness', 'chat'].includes(state.activeAiTab)) {
+        state.activeAiTab = 'summary';
+      }
+      const wkCount = Storage.getWeaknesses(state.activeSubjectId).length;
+      const wkBadge = wkCount > 0 ? `<span class="tab-count-dot">${wkCount}</span>` : '';
+      tabsEl.innerHTML = `
+        <button class="ai-tab-btn ${state.activeAiTab === 'summary' ? 'active' : ''}" type="button" role="tab" data-ai-tab="summary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          핵심 요약
+        </button>
+        <button class="ai-tab-btn ${state.activeAiTab === 'quiz' ? 'active' : ''}" type="button" role="tab" data-ai-tab="quiz">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          실전 퀴즈
+        </button>
+        <button class="ai-tab-btn ${state.activeAiTab === 'weakness' ? 'active' : ''}" type="button" role="tab" data-ai-tab="weakness">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          약점 복습 ${wkBadge}
+        </button>
+        <button class="ai-tab-btn ${state.activeAiTab === 'chat' ? 'active' : ''}" type="button" role="tab" data-ai-tab="chat">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          1:1 튜터
+        </button>
+      `;
+    }
+  }
+
+  const EE_PANEL_META = {
+    'ee-rq': {
+      field: 'eeRqOutline',
+      title: '① 연구 질문(RQ) & 목차 설계',
+      desc: '입력한 주제, 과목(Math·Physics·History 등), 아이디어 메모를 바탕으로 IB 4,000단어 기준에 부합하는 구체적 RQ 후보 3가지와 서론·본론·결론 세부 목차 및 권장 단어 수 배분을 제안합니다.',
+      btnLabel: 'RQ 후보 3가지 & 목차 설계하기',
+      loadingTitle: 'IB EE 연구 질문(RQ)과 4,000단어 목차를 설계하고 있어요...',
+    },
+    'ee-rubric': {
+      field: 'eeRubricReview',
+      title: '② IB 공식 루브릭(Criterion A~E) 초안 첨삭',
+      desc: '작성한 EE 초안이나 선행연구 분석 글을 IB 공식 루브릭 5개 항목(A:6 · B:6 · C:12 · D:4 · E:6 — 총 34점 만점)으로 채점하고 감점 요인과 Before→After 수정 문장 예시를 제공합니다.',
+      btnLabel: 'Criterion A~E(34점) 초안 첨삭받기',
+      loadingTitle: 'IB EE 공식 루브릭(Criterion A~E · 34점 만점)으로 첨삭 중이에요...',
+    },
+    'ee-rrs': {
+      field: 'eeRrsDraft',
+      title: '③ RRS(Researcher\'s Reflection Space) 성찰 일지 도우미',
+      desc: '연구 과정의 시행착오, 방법론 변경 이유, 선행연구 한계 메모를 입력하면 IB 공식 RPPF(500단어) 및 Criterion E(Engagement · 6점) 고득점용 학술 성찰 일지 초안으로 다듬어 드립니다.',
+      btnLabel: 'RRS / RPPF 학술 성찰 초안 생성하기',
+      loadingTitle: 'Criterion E(Engagement) 고득점용 RRS/RPPF 성찰 초안을 작성 중이에요...',
+    },
+  };
+
+  function renderEEDocPanel(container, note, kind) {
+    const meta = EE_PANEL_META[kind];
+    if (!meta) return;
+
+    if (state.loading[kind]) {
+      container.innerHTML = `
+        <div class="pane-scroll">
+          <div class="loading-card">
+            <div class="spinner"></div>
+            <div>
+              <strong>${meta.loadingTitle}</strong>
+              <p id="ai-loading-status" style="margin: 6px 0 0; font-size: 13px; color: var(--text-muted);">${Markdown.escapeHtml(state.loading.statusText || '업로드된 초안, 메모 및 첨부 자료를 분석 중입니다.')}</p>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const errBanner = state.aiError[kind]
+      ? `<div class="alert-box error" style="margin-bottom: 14px;"><strong>EE 작성 도우미 오류</strong><br/>${Markdown.escapeHtml(state.aiError[kind])}</div>`
+      : '';
+
+    const savedDoc = note[meta.field];
+    if (!savedDoc || !savedDoc.content) {
+      container.innerHTML = `
+        <div class="pane-scroll">
+          ${errBanner}
+          <div class="ai-empty-card">
+            <div class="ai-empty-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            </div>
+            <h3>${meta.title}</h3>
+            <p>${meta.desc}</p>
+            <button class="btn btn-primary" type="button" data-run-ee="${kind}" style="margin-top: 6px;">
+              ${meta.btnLabel}
+            </button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="pane-scroll">
+        ${errBanner}
+        <div class="result-card">
+          <div class="result-toolbar">
+            <span class="result-meta">${Markdown.escapeHtml(savedDoc.model || 'Gemini')} · ${formatTimeAgo(savedDoc.updatedAt)}</span>
+            <div class="result-actions">
+              <button class="btn btn-secondary btn-sm" type="button" data-copy-ee="${kind}">결과 복사</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-export-pdf="${kind}">PDF 저장</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-export-gdocs="${kind}">Google Docs</button>
+              <button class="btn btn-primary btn-sm" type="button" data-run-ee="${kind}">다시 생성</button>
+            </div>
+          </div>
+          <div class="markdown-body">${Markdown.render(savedDoc.content)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderAiPanel() {
+    renderAiTabs();
+    const note = getActiveNote();
+    const subject = getActiveSubject();
+    const container = $('ai-panel-content');
+    if (!note || !subject) {
+      container.innerHTML = '';
+      return;
+    }
+
+    if (EE_PANEL_META[state.activeAiTab]) {
+      renderEEDocPanel(container, note, state.activeAiTab);
+    } else if (state.activeAiTab === 'summary') {
+      renderSummaryPanel(container, note, subject);
+    } else if (state.activeAiTab === 'quiz') {
+      renderQuizPanel(container, note, subject);
+    } else if (state.activeAiTab === 'weakness') {
+      renderWeaknessPanel(container, note, subject);
+    } else {
+      renderChatPanel(container, note, subject);
+    }
+  }
+
+  function getSortedWeaknesses(subjectId) {
+    const raw = Storage.getWeaknesses(subjectId).slice();
+    const impRank = { high: 3, medium: 2, low: 1 };
+    raw.sort((a, b) => {
+      if (state.weaknessSort === 'importance') {
+        const diff = (impRank[b.importance] || 2) - (impRank[a.importance] || 2);
+        if (diff !== 0) return diff;
+        if ((b.mistakeCount || 1) !== (a.mistakeCount || 1)) {
+          return (b.mistakeCount || 1) - (a.mistakeCount || 1);
+        }
+        return (b.lastMissedAt || 0) - (a.lastMissedAt || 0);
+      }
+      // Default: most mistakes first
+      if ((b.mistakeCount || 1) !== (a.mistakeCount || 1)) {
+        return (b.mistakeCount || 1) - (a.mistakeCount || 1);
+      }
+      const impDiff = (impRank[b.importance] || 2) - (impRank[a.importance] || 2);
+      if (impDiff !== 0) return impDiff;
+      return (b.lastMissedAt || 0) - (a.lastMissedAt || 0);
+    });
+    return raw;
+  }
+
+  function renderWeaknessPanel(container, note, subject) {
+    if (state.loading.weakness) {
+      container.innerHTML = `
+        <div class="pane-scroll">
+          <div class="loading-card">
+            <div class="spinner"></div>
+            <div>
+              <strong>맞춤형 약점 복습(오답 클리닉) 자료를 생성 중이에요...</strong>
+              <p id="ai-loading-status" style="margin: 6px 0 0; font-size: 13px; color: var(--text-muted);">${Markdown.escapeHtml(state.loading.statusText || '누적 오답과 놓친 IB Markscheme 키워드를 분석 중입니다.')}</p>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const items = getSortedWeaknesses(subject.id);
+    const savedSummary = Storage.getWeaknessSummary(subject.id);
+    const errBanner = state.aiError.weakness
+      ? `<div class="alert-box error" style="margin-bottom: 14px;"><strong>약점 클리닉 오류</strong><br/>${Markdown.escapeHtml(state.aiError.weakness)}</div>`
+      : '';
+
+    const toolbarHtml = `
+      <div class="weakness-toolbar">
+        <div class="sort-toggle" role="group" aria-label="약점 정렬 기준">
+          <button type="button" class="${state.weaknessSort === 'mistakes' ? 'active' : ''}" data-weakness-sort="mistakes">실수 많은 순</button>
+          <button type="button" class="${state.weaknessSort === 'importance' ? 'active' : ''}" data-weakness-sort="importance">시험 중요도 순</button>
+        </div>
+        <span class="result-meta">누적 오답 ${items.length}개</span>
+      </div>
+    `;
+
+    if (items.length === 0) {
+      container.innerHTML = `
+        <div class="pane-scroll">
+          ${errBanner}
+          ${toolbarHtml}
+          <div class="ai-empty-card">
+            <div class="ai-empty-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <h3>아직 누적된 오답이 없습니다</h3>
+            <p>[실전 퀴즈]를 풀고 채점하면 틀린 문제, 놓친 IB Markscheme 필수 키워드, 출제 중요도(상/중/하)가 이곳에 자동 누적되어 맞춤형 약점 복습을 도와드립니다.</p>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const impLabels = { high: '중요도 상', medium: '중요도 중', low: '중요도 하' };
+    const listHtml = items
+      .map((w) => {
+        const imp = w.importance || 'medium';
+        const kwChips = (w.missedKeywords || [])
+          .map((kw) => `<span class="keyword-chip">${Markdown.renderInline(kw)}</span>`)
+          .join('');
+        return `
+          <div class="weakness-item">
+            <div class="weakness-item-top">
+              <div class="quiz-tags-row">
+                <span class="mistake-count-pill">오답 ${w.mistakeCount || 1}회</span>
+                <span class="importance-pill ${imp}">${impLabels[imp] || '중요도 중'}</span>
+                ${w.paperTag ? `<span class="paper-tag-pill">${Markdown.escapeHtml(w.paperTag)}</span>` : ''}
+                ${w.commandTerm ? `<span class="command-term-pill">${Markdown.escapeHtml(w.commandTerm)}</span>` : ''}
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-resolve-weakness="${Markdown.escapeHtml(w.id)}" style="padding: 2px 8px; font-size: 11.5px;">복습 완료 ✓</button>
+            </div>
+            <div class="weakness-q-text">${Markdown.renderInline(w.question)}</div>
+            ${
+              kwChips
+                ? `<div class="keyword-chips">${kwChips}</div>`
+                : ''
+            }
+          </div>
+        `;
+      })
+      .join('');
+
+    const summaryCardHtml =
+      savedSummary && savedSummary.content
+        ? `
+          <div class="result-card" style="margin-bottom: 16px;">
+            <div class="result-toolbar">
+              <span class="result-meta">${Markdown.escapeHtml(savedSummary.sortLabel || '맞춤형 약점 요약')} · ${formatTimeAgo(savedSummary.updatedAt)}</span>
+              <div class="result-actions">
+                <button id="btn-copy-weakness-summary" class="btn btn-secondary btn-sm" type="button">요약 복사</button>
+                <button class="btn btn-secondary btn-sm" type="button" data-export-pdf="weakness">PDF 저장</button>
+                <button class="btn btn-secondary btn-sm" type="button" data-export-gdocs="weakness">Google Docs</button>
+              </div>
+            </div>
+            <div class="markdown-body">${Markdown.render(savedSummary.content)}</div>
+          </div>
+        `
+        : '';
+
+    container.innerHTML = `
+      <div class="pane-scroll">
+        ${errBanner}
+        ${toolbarHtml}
+        <div class="weakness-actions-bar">
+          <button id="btn-weakness-summary" class="btn btn-primary btn-sm" type="button">취약 개념 맞춤 요약</button>
+          <button id="btn-weakness-quiz" class="btn btn-secondary btn-sm" type="button">변형 재도전 퀴즈 5문제</button>
+          <button id="btn-weakness-clear" class="btn btn-ghost btn-sm" type="button">오답 기록 비우기</button>
+        </div>
+        ${summaryCardHtml}
+        <div class="weakness-list">${listHtml}</div>
+      </div>
+    `;
+  }
+
+  function renderSummaryPanel(container, note, subject) {
+    const profile = Gemini.resolveIBProfile(subject);
+
+    if (state.loading.summary) {
+      container.innerHTML = `
+        <div class="pane-scroll">
+          <div class="loading-card">
+            <div class="spinner"></div>
+            <div>
+              <strong>IB ${Markdown.escapeHtml(profile.fullTitle)} 평가 기준에 맞춰 핵심 요약을 생성하고 있어요...</strong>
+              <p id="ai-loading-status" style="margin: 6px 0 0; font-size: 13px; color: var(--text-muted);">${Markdown.escapeHtml(state.loading.statusText || '영문 전문 용어(Terminology), Command Terms 및 첨부 자료(PDF/이미지)를 함께 분석 중입니다.')}</p>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const errorBannerHtml = state.aiError.summary
+      ? `<div class="alert-box error" style="margin-bottom: 14px;"><strong>요약 생성 오류</strong><br/>${Markdown.escapeHtml(state.aiError.summary)}</div>`
+      : '';
+
+    if (!note.summary || !note.summary.content) {
+      container.innerHTML = `
+        <div class="pane-scroll">
+          ${errorBannerHtml}
+          <div class="ai-empty-card">
+            <div class="ai-empty-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            </div>
+            <h3>IB ${Markdown.escapeHtml(profile.fullTitle)} 맞춤 핵심 요약</h3>
+            <p>${Markdown.escapeHtml(profile.strategySummary)}. 영문 전문 용어와 IB Command Terms를 한국어 해설과 함께 구조화합니다.</p>
+            <button id="btn-generate-summary" class="btn btn-primary" type="button" style="margin-top: 6px;">
+              IB 핵심 내용 요약 생성하기
+            </button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const renderedHtml = Markdown.render(note.summary.content);
+    container.innerHTML = `
+      <div class="pane-scroll">
+        ${errorBannerHtml}
+        <div class="result-card">
+          <div class="result-toolbar">
+            <span class="result-meta">${Markdown.escapeHtml(note.summary.model || 'Gemini')} · ${formatTimeAgo(note.summary.updatedAt)}</span>
+            <div class="result-actions">
+              <button id="btn-copy-summary" class="btn btn-secondary btn-sm" type="button">요약 복사</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-export-pdf="summary">PDF 저장</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-export-gdocs="summary">Google Docs</button>
+              <button id="btn-generate-summary" class="btn btn-primary btn-sm" type="button">다시 요약</button>
+            </div>
+          </div>
+          <div class="markdown-body">${renderedHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function normalizeAnswer(str) {
+    return String(str || '')
+      .toLowerCase()
+      .replace(/\$|\\\(|\\\)/g, '')
+      .replace(/\s+/g, '')
+      .trim();
+  }
+
+  function isQuestionCorrect(quiz, q) {
+    const userVal = quiz.userAnswers ? quiz.userAnswers[q.id] : undefined;
+    if (q.type === 'multiple_choice') {
+      return Number(userVal) === Number(q.correctIndex);
+    }
+    if (quiz.overrides && typeof quiz.overrides[q.id] === 'boolean') {
+      return quiz.overrides[q.id];
+    }
+    const normUser = normalizeAnswer(userVal);
+    if (!normUser) return false;
+    const candidates = [q.correctAnswer, ...(q.acceptableAnswers || [])].map(normalizeAnswer);
+    return candidates.includes(normUser);
+  }
+
+  function renderQuizPanel(container, note, subject) {
+    const profile = Gemini.resolveIBProfile(subject);
+
+    if (state.loading.quiz) {
+      container.innerHTML = `
+        <div class="pane-scroll">
+          <div class="loading-card">
+            <div class="spinner"></div>
+            <div>
+              <strong>IB ${Markdown.escapeHtml(profile.fullTitle)} 기출 스타일 실전 퀴즈 5문제를 출제 중이에요...</strong>
+              <p id="ai-loading-status" style="margin: 6px 0 0; font-size: 13px; color: var(--text-muted);">${Markdown.escapeHtml(state.loading.statusText || 'IB Command Terms와 Markscheme 기준 해설을 함께 준비하고 있습니다.')}</p>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const modeSelector = `
+      <select id="quiz-mode-select" class="quiz-type-select" aria-label="퀴즈 유형 선택">
+        <option value="mixed" ${state.quizMode === 'mixed' ? 'selected' : ''}>혼합 5문제 (Paper 1 객관식3 + Paper 2 단답2)</option>
+        <option value="mc" ${state.quizMode === 'mc' ? 'selected' : ''}>Paper 1 객관식 5문제</option>
+        <option value="short" ${state.quizMode === 'short' ? 'selected' : ''}>Paper 2 단답·응용형 5문제</option>
+      </select>
+    `;
+
+    const quizErrorBannerHtml = state.aiError.quiz
+      ? `<div class="alert-box error" style="margin-bottom: 14px;"><strong>퀴즈 생성 오류</strong><br/>${Markdown.escapeHtml(state.aiError.quiz)}</div>`
+      : '';
+
+    const quiz = note.quiz;
+    if (!quiz || !Array.isArray(quiz.questions) || quiz.questions.length === 0) {
+      container.innerHTML = `
+        <div class="pane-scroll">
+          ${quizErrorBannerHtml}
+          <div class="ai-empty-card">
+            <div class="ai-empty-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </div>
+            <h3>IB ${Markdown.escapeHtml(profile.fullTitle)} 실전 퀴즈 5문제</h3>
+            <p>${Markdown.escapeHtml(profile.strategySummary)}. IB Command Terms와 Markscheme 기준 해설이 제공됩니다.</p>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px;">
+              ${modeSelector}
+              <button id="btn-generate-quiz" class="btn btn-primary" type="button">IB 실전 퀴즈 생성</button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    let scoreBannerHtml = '';
+    if (quiz.graded) {
+      const total = quiz.questions.length;
+      const correctCount = quiz.questions.filter((q) => isQuestionCorrect(quiz, q)).length;
+      const pct = Math.round((correctCount / total) * 100);
+      scoreBannerHtml = `
+        <div class="quiz-score-banner">
+          <div>
+            <div style="font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 2px;">IB 실전 채점 결과</div>
+            <div class="quiz-score-value">${correctCount} / ${total} 정답 <span style="font-size: 15px; font-weight: 600;">(${pct}점)</span></div>
+          </div>
+          <button id="btn-retry-quiz" class="btn btn-secondary btn-sm" type="button">다시 풀기</button>
+        </div>
+      `;
+    }
+
+    const questionsHtml = quiz.questions
+      .map((q, idx) => {
+        const userAns = quiz.userAnswers ? quiz.userAnswers[q.id] : undefined;
+        const graded = Boolean(quiz.graded);
+        const correct = graded ? isQuestionCorrect(quiz, q) : null;
+        const cardClass = graded ? (correct ? 'correct' : 'incorrect') : '';
+
+        let bodyHtml = '';
+        if (q.type === 'multiple_choice') {
+          const opts = (q.options || []).map((optText, oIdx) => {
+            const isSelected = userAns !== undefined && Number(userAns) === oIdx;
+            let optClass = isSelected ? 'selected' : '';
+            if (graded) {
+              if (oIdx === Number(q.correctIndex)) {
+                optClass = 'correct-answer';
+              } else if (isSelected && oIdx !== Number(q.correctIndex)) {
+                optClass = 'wrong-answer';
+              }
+            }
+            return `
+              <button type="button" class="quiz-option ${optClass}" data-quiz-q="${q.id}" data-quiz-opt="${oIdx}" ${graded ? 'disabled' : ''}>
+                <span class="quiz-opt-index">${oIdx + 1}</span>
+                <span>${Markdown.renderInline(optText)}</span>
+              </button>
+            `;
+          });
+          bodyHtml = `<div class="quiz-options">${opts.join('')}</div>`;
+        } else {
+          bodyHtml = `
+            <input
+              type="text"
+              class="quiz-short-input"
+              data-quiz-short="${q.id}"
+              value="${Markdown.escapeHtml(userAns || '')}"
+              placeholder="정답을 입력하세요..."
+              ${graded ? 'disabled' : ''}
+            />
+          `;
+        }
+
+        let explanationHtml = '';
+        if (graded) {
+          const overrideBtn =
+            q.type === 'short_answer'
+              ? `<button type="button" class="btn btn-ghost btn-sm" data-quiz-override="${q.id}" style="padding: 2px 8px; font-size: 11.5px;">${
+                  correct ? '오답으로 변경' : '정답으로 인정'
+                }</button>`
+              : '';
+
+          const keywords = Array.isArray(q.markschemeKeywords) ? q.markschemeKeywords.filter(Boolean) : [];
+          const markschemeHtml =
+            keywords.length > 0 || q.commandTermFeedback
+              ? `
+                <div class="markscheme-box">
+                  ${
+                    keywords.length > 0
+                      ? `<div>
+                           <div class="markscheme-row-label">IB Markscheme 필수 키워드</div>
+                           <div class="keyword-chips">${keywords
+                             .map((kw) => `<span class="keyword-chip">${Markdown.renderInline(kw)}</span>`)
+                             .join('')}</div>
+                         </div>`
+                      : ''
+                  }
+                  ${
+                    q.commandTermFeedback
+                      ? `<div>
+                           <div class="markscheme-row-label">지시어(Command Term) 요구 수준 체크</div>
+                           <div class="ao-feedback-text">${Markdown.renderInline(q.commandTermFeedback)}</div>
+                         </div>`
+                      : ''
+                  }
+                </div>
+              `
+              : '';
+
+          explanationHtml = `
+            <div class="quiz-explanation">
+              <div class="quiz-explanation-title">
+                <span>정답: ${Markdown.renderInline(q.correctAnswer)}</span>
+                ${overrideBtn}
+              </div>
+              <div class="markdown-body" style="font-size: 13.5px;">${Markdown.render(q.explanation)}</div>
+              ${markschemeHtml}
+            </div>
+          `;
+        }
+
+        const pillHtml = graded
+          ? `<span class="quiz-result-pill ${correct ? 'correct' : 'incorrect'}">${correct ? '정답 O' : '오답 X'}</span>`
+          : `<span class="badge">${q.type === 'multiple_choice' ? '객관식' : '주관식'}</span>`;
+
+        const paperTagHtml = q.paperTag
+          ? `<span class="paper-tag-pill">${Markdown.escapeHtml(q.paperTag)}</span>`
+          : '';
+        const commandTermHtml = q.commandTerm
+          ? `<span class="command-term-pill">${Markdown.escapeHtml(q.commandTerm)}</span>`
+          : '';
+
+        return `
+          <div class="quiz-card ${cardClass}">
+            <div class="quiz-q-header">
+              <div class="quiz-tags-row">
+                <span class="quiz-q-num">문제 ${idx + 1}</span>
+                ${paperTagHtml}
+                ${commandTermHtml}
+              </div>
+              ${pillHtml}
+            </div>
+            <div class="quiz-question-text">${Markdown.renderInline(q.question)}</div>
+            ${bodyHtml}
+            ${explanationHtml}
+          </div>
+        `;
+      })
+      .join('');
+
+    container.innerHTML = `
+      <div class="pane-scroll">
+        ${quizErrorBannerHtml}
+        <div class="quiz-controls-bar">
+          <span class="result-meta">${Markdown.escapeHtml(quiz.model || 'Gemini')} · ${formatTimeAgo(quiz.generatedAt)}</span>
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            ${modeSelector}
+            <button class="btn btn-secondary btn-sm" type="button" data-export-pdf="quiz">PDF 저장</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-export-gdocs="quiz">Google Docs</button>
+            <button id="btn-generate-quiz" class="btn btn-secondary btn-sm" type="button">새 퀴즈 생성</button>
+          </div>
+        </div>
+        ${scoreBannerHtml}
+        <div class="quiz-list">${questionsHtml}</div>
+        <div class="quiz-submit-bar">
+          ${
+            quiz.graded
+              ? `<button id="btn-retry-quiz-bottom" class="btn btn-secondary" type="button">다시 풀기</button>
+                 <button id="btn-generate-quiz-bottom" class="btn btn-primary" type="button">새 5문제 출제</button>`
+              : `<button id="btn-grade-quiz" class="btn btn-primary" type="button">채점하고 해설 보기</button>`
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  function renderChatPanel(container, note, subject) {
+    const history = note.chatHistory || [];
+    const profile = Gemini.resolveIBProfile(subject);
+
+    let messagesHtml = '';
+    if (history.length === 0) {
+      const chips = profile.suggestions
+        .map((q) => `<button type="button" class="suggestion-chip" data-chat-suggest="${Markdown.escapeHtml(q)}">${Markdown.escapeHtml(q)}</button>`)
+        .join('');
+      messagesHtml = `
+        <div class="chat-empty">
+          <div class="ai-empty-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <h3 style="margin: 0; font-size: 16px;">${
+            profile.isEE
+              ? 'IB Extended Essay 1:1 연구 멘토 채팅'
+              : `IB ${Markdown.escapeHtml(profile.fullTitle)} 1:1 질문 채팅`
+          }</h3>
+          <p style="margin: 0; font-size: 13.5px; color: var(--text-secondary); max-width: 390px;">
+            ${
+              profile.isEE
+                ? '연구 방법론 검증, 선행연구 비판적 연결(Synthesis), APA 7th / MLA 9th 참고문헌 및 인용 표기법 교정을 전문으로 답변합니다.'
+                : '업로드한 영문 교재·슬라이드·기출문제를 근거로 IB 전문 용어, Command Terms, Markscheme 기준에 맞춰 답변합니다.'
+            }
+          </p>
+          <div class="chat-suggestions">${chips}</div>
+        </div>
+      `;
+    } else {
+      messagesHtml = history
+        .map((msg) => {
+          const isUser = msg.role === 'user';
+          const contentHtml = isUser
+            ? Markdown.escapeHtml(msg.text).replace(/\n/g, '<br>')
+            : `<div class="markdown-body">${Markdown.render(msg.text)}</div>`;
+          return `
+            <div class="chat-bubble-row ${isUser ? 'user' : 'model'}">
+              <div class="chat-bubble">${contentHtml}</div>
+              <span class="chat-time">${isUser ? '나' : 'IB AI 튜터'} · ${formatTimeAgo(msg.timestamp)}</span>
+            </div>
+          `;
+        })
+        .join('');
+
+      if (state.loading.chat) {
+        messagesHtml += `
+          <div class="chat-bubble-row model">
+            <div class="chat-bubble" style="display: flex; align-items: center; gap: 10px;">
+              <div class="spinner" style="width: 18px; height: 18px; border-width: 2px;"></div>
+              <span id="ai-loading-status" style="font-size: 13.5px; color: var(--text-muted);">${Markdown.escapeHtml(state.loading.statusText || 'IB 채점 기준과 자료를 참고해 답변을 작성 중입니다...')}</span>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    container.innerHTML = `
+      <div class="chat-container">
+        <div class="chat-export-toolbar">
+          <span style="font-size: 12px; font-weight: 700; color: var(--text-secondary);">AI 튜터 대화 (${history.length}개 메시지)</span>
+          <div class="chat-export-actions">
+            <button class="btn btn-secondary btn-sm" type="button" data-export-pdf="chat">📑 PDF로 저장</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-export-gdocs="chat">📄 Google Docs로 내보내기</button>
+          </div>
+        </div>
+        <div id="chat-messages" class="chat-messages">${messagesHtml}</div>
+        <div class="chat-input-bar">
+          <div class="chat-input-row">
+            <textarea
+              id="chat-input"
+              class="chat-textarea"
+              rows="1"
+              placeholder="자료 내용, Paper 풀이, Command Terms에 대해 질문하세요... (Enter 전송)"
+              ${state.loading.chat ? 'disabled' : ''}
+            ></textarea>
+            <button id="btn-send-chat" class="btn btn-primary" type="button" style="height: 42px;" ${state.loading.chat ? 'disabled' : ''}>
+              전송
+            </button>
+          </div>
+          <div class="chat-footer-meta">
+            <span>대화 내역은 노트에 자동 저장됩니다</span>
+            ${
+              history.length > 0
+                ? `<button id="btn-clear-chat" class="btn btn-ghost btn-sm" type="button" style="padding: 2px 6px; font-size: 11.5px;">대화 초기화</button>`
+                : ''
+            }
+          </div>
+        </div>
+      </div>
+    `;
+
+    const msgBox = $('chat-messages');
+    if (msgBox) {
+      msgBox.scrollTop = msgBox.scrollHeight;
+    }
+  }
+
+  // =========================================================================
+  // IB Subject Manager Modal (Add / Edit / Delete + Custom BG Color Picker)
+  // =========================================================================
+  function updateSubjectColorPreview() {
+    const hex = state.selectedSubjectBg || '#059669';
+    const picker = $('input-subject-color-picker');
+    const hexLabel = $('subject-color-hex');
+
+    if (picker) picker.value = hex;
+    if (hexLabel) hexLabel.textContent = hex.toUpperCase();
+  }
+
+  function renderColorSwatches() {
+    const buildSwatches = (palette) =>
+      palette
+        .map(
+          (c) => `
+            <button
+              type="button"
+              class="color-swatch-btn ${state.selectedSubjectBg.toLowerCase() === c.hex.toLowerCase() ? 'active' : ''}"
+              style="background: ${c.hex};"
+              data-bg-hex="${c.hex}"
+              title="${c.label} (${c.hex})"
+              aria-label="${c.label}"
+            ></button>
+          `
+        )
+        .join('');
+
+    const pastelEl = $('subject-pastel-swatches');
+    const vividEl = $('subject-vivid-swatches');
+    if (pastelEl) pastelEl.innerHTML = buildSwatches(PASTEL_PALETTE);
+    if (vividEl) vividEl.innerHTML = buildSwatches(VIVID_PALETTE);
+    updateSubjectColorPreview();
+  }
+
+  function renderSubjectManagerList() {
+    const listEl = $('subject-manager-list');
+    if (state.subjects.length === 0) {
+      listEl.innerHTML = `<div style="padding: 14px; text-align: center; font-size: 13px; color: var(--text-muted); border: 1px dashed var(--border-default); border-radius: var(--radius-sm);">등록된 과목이 없습니다. 아래에서 새 IB 과목을 추가해 보세요.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = state.subjects
+      .map((subj, idx) => {
+        const noteCount = state.notes.filter((n) => n.subject === subj.id).length;
+        const isEditing = state.editingSubjectId === subj.id;
+        const profile = Gemini.resolveIBProfile(subj);
+        const catText = subj.category === 'auto' ? `자동 인식 → ${profile.groupLabel}` : CATEGORY_LABELS[subj.category] || profile.groupLabel;
+        const bgHex = getSubjectBgHex(subj);
+        const fgHex = getContrastTextColor(bgHex);
+
+        return `
+          <div class="subject-manager-item ${isEditing ? 'editing' : ''}">
+            <div class="subject-manager-info">
+              <span class="subject-dot" style="background: ${bgHex}; width: 12px; height: 12px;"></span>
+              <div style="min-width: 0;">
+                <div class="subject-manager-name">
+                  ${Markdown.escapeHtml(subj.name)}
+                  ${subj.level ? `<span class="subject-level-pill" style="margin-left: 4px; background: ${bgHex}; color: ${fgHex};">${Markdown.escapeHtml(subj.level)}</span>` : ''}
+                </div>
+                <div class="subject-manager-meta">${Markdown.escapeHtml(catText)} · 노트 ${noteCount}개</div>
+              </div>
+            </div>
+            <div class="subject-manager-actions">
+              <button type="button" class="subject-move-btn" data-move-subject-up="${Markdown.escapeHtml(subj.id)}" title="앞으로 이동" aria-label="앞으로 이동" ${idx === 0 ? 'disabled' : ''}>▲</button>
+              <button type="button" class="subject-move-btn" data-move-subject-down="${Markdown.escapeHtml(subj.id)}" title="뒤로 이동" aria-label="뒤로 이동" ${idx === state.subjects.length - 1 ? 'disabled' : ''}>▼</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-edit-subject="${Markdown.escapeHtml(subj.id)}">수정</button>
+              <button type="button" class="btn btn-danger btn-sm" data-delete-subject="${Markdown.escapeHtml(subj.id)}">삭제</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  const DEFAULT_SUBJECT_PRESETS = [
+    { name: '언어와 문학', category: 'language', bgColor: '#e11d48', level: 'HL' },
+    { name: '수학', category: 'math', bgColor: '#059669', level: 'HL' },
+    { name: 'English', category: 'language', bgColor: '#6366f1', level: 'SL' },
+    { name: '역사', category: 'humanities', bgColor: '#d97706', level: 'HL' },
+    { name: '생명과학', category: 'science', bgColor: '#16a34a', level: 'HL' },
+    { name: '화학', category: 'science', bgColor: '#0891b2', level: 'SL' },
+    { name: '물리', category: 'science', bgColor: '#2563eb', level: 'HL' },
+    { name: '영어연극', category: 'language', bgColor: '#9333ea', level: 'SL' },
+    { name: '경제', category: 'humanities', bgColor: '#ea580c', level: 'HL' },
+  ];
+
+  const GENERAL_GRADE1_PRESETS = [
+    { name: '공통국어', category: 'language', bgColor: '#e11d48', level: '공통', grade: '1' },
+    { name: '공통수학', category: 'math', bgColor: '#059669', level: '공통', grade: '1' },
+    { name: '공통영어', category: 'language', bgColor: '#6366f1', level: '공통', grade: '1' },
+    { name: '통합사회', category: 'humanities', bgColor: '#d97706', level: '공통', grade: '1' },
+    { name: '통합과학', category: 'science', bgColor: '#2563eb', level: '공통', grade: '1' },
+    { name: '한국사', category: 'humanities', bgColor: '#7c3aed', level: '공통', grade: '1' },
+  ];
+
+  const GENERAL_GRADE2_PRESETS = [
+    { name: '문학', category: 'language', bgColor: '#e11d48', level: '일반선택', grade: '2' },
+    { name: '독서와 작문', category: 'language', bgColor: '#db2777', level: '일반선택', grade: '2' },
+    { name: '화법과 언어', category: 'language', bgColor: '#f43f5e', level: '일반선택', grade: '2' },
+    { name: '대수', category: 'math', bgColor: '#059669', level: '일반선택', grade: '2' },
+    { name: '미적분Ⅰ', category: 'math', bgColor: '#10b981', level: '일반선택', grade: '2' },
+    { name: '영어Ⅰ', category: 'language', bgColor: '#6366f1', level: '일반선택', grade: '2' },
+    { name: '영어Ⅱ', category: 'language', bgColor: '#4f46e5', level: '일반선택', grade: '2' },
+    { name: '물리학', category: 'science', bgColor: '#2563eb', level: '일반선택', grade: '2' },
+    { name: '화학', category: 'science', bgColor: '#0891b2', level: '일반선택', grade: '2' },
+    { name: '생명과학', category: 'science', bgColor: '#16a34a', level: '일반선택', grade: '2' },
+    { name: '지구과학', category: 'science', bgColor: '#0284c7', level: '일반선택', grade: '2' },
+    { name: '경제', category: 'humanities', bgColor: '#ea580c', level: '일반선택', grade: '2' },
+    { name: '정치', category: 'humanities', bgColor: '#d97706', level: '일반선택', grade: '2' },
+    { name: '사회와 문화', category: 'humanities', bgColor: '#ca8a04', level: '일반선택', grade: '2' },
+    { name: '세계사', category: 'humanities', bgColor: '#9333ea', level: '일반선택', grade: '2' },
+  ];
+
+  const GENERAL_GRADE3_PRESETS = [
+    { name: '화법과 작문', category: 'language', bgColor: '#e11d48', level: '진로선택', grade: '3' },
+    { name: '언어와 매체', category: 'language', bgColor: '#be123c', level: '진로선택', grade: '3' },
+    { name: '미적분', category: 'math', bgColor: '#059669', level: '진로선택', grade: '3' },
+    { name: '미적분Ⅱ', category: 'math', bgColor: '#047857', level: '진로선택', grade: '3' },
+    { name: '확률과 통계', category: 'math', bgColor: '#0d9488', level: '일반선택', grade: '3' },
+    { name: '기하', category: 'math', bgColor: '#0f766e', level: '진로선택', grade: '3' },
+    { name: '영어 독해와 작문', category: 'language', bgColor: '#6366f1', level: '진로선택', grade: '3' },
+    { name: '심화 영어', category: 'language', bgColor: '#4338ca', level: '진로선택', grade: '3' },
+    { name: '물리학Ⅱ', category: 'science', bgColor: '#1d4ed8', level: '진로선택', grade: '3' },
+    { name: '화학Ⅱ', category: 'science', bgColor: '#0e7490', level: '진로선택', grade: '3' },
+    { name: '생명과학Ⅱ', category: 'science', bgColor: '#15803d', level: '진로선택', grade: '3' },
+    { name: '지구과학Ⅱ', category: 'science', bgColor: '#0369a1', level: '진로선택', grade: '3' },
+    { name: '생활과 윤리', category: 'humanities', bgColor: '#d97706', level: '일반선택', grade: '3' },
+    { name: '윤리와 사상', category: 'humanities', bgColor: '#b45309', level: '일반선택', grade: '3' },
+    { name: '한국지리', category: 'humanities', bgColor: '#ca8a04', level: '일반선택', grade: '3' },
+    { name: '세계지리', category: 'humanities', bgColor: '#a16207', level: '일반선택', grade: '3' },
+    { name: '사회·문화', category: 'humanities', bgColor: '#ea580c', level: '일반선택', grade: '3' },
+    { name: '정치와 법', category: 'humanities', bgColor: '#c2410c', level: '일반선택', grade: '3' },
+    { name: '경제 (수능)', category: 'humanities', bgColor: '#9a3412', level: '일반선택', grade: '3' },
+  ];
+
+  let activePresetGradeFilter = 'all'; // 'all' | '1' | '2' | '3'
+
+  function renderSubjectPresetChips(selectedName, isCustomMode) {
+    const container = $('subject-preset-chips');
+    if (!container) return;
+
+    const gen = isGeneralTrack();
+    const renderChip = (p) => {
+      const isActive = !isCustomMode && selectedName === p.name;
+      return `
+        <button
+          type="button"
+          class="subject-preset-chip ${isActive ? 'active' : ''}"
+          data-preset-name="${Markdown.escapeHtml(p.name)}"
+          data-preset-cat="${Markdown.escapeHtml(p.category)}"
+          data-preset-bg="${Markdown.escapeHtml(p.bgColor)}"
+          data-preset-level="${Markdown.escapeHtml(p.level || '')}"
+        >
+          <span class="subject-dot" style="background: ${p.bgColor}; width: 7px; height: 7px;"></span>
+          <span>${Markdown.escapeHtml(p.name)}</span>
+        </button>
+      `;
+    };
+
+    const allPresets = gen
+      ? [...GENERAL_GRADE1_PRESETS, ...GENERAL_GRADE2_PRESETS, ...GENERAL_GRADE3_PRESETS]
+      : DEFAULT_SUBJECT_PRESETS;
+    const matchedPreset = !isCustomMode && allPresets.some((p) => p.name === selectedName);
+    const customActive = isCustomMode || (Boolean(selectedName) && !matchedPreset);
+
+    if (gen) {
+      const filterTabsHtml = `
+        <div class="preset-grade-tabs" role="tablist" aria-label="학년별 과목 필터">
+          <button type="button" class="preset-grade-tab ${activePresetGradeFilter === 'all' ? 'active' : ''}" data-preset-grade="all">전체</button>
+          <button type="button" class="preset-grade-tab ${activePresetGradeFilter === '1' ? 'active' : ''}" data-preset-grade="1">1학년 (공통)</button>
+          <button type="button" class="preset-grade-tab ${activePresetGradeFilter === '2' ? 'active' : ''}" data-preset-grade="2">2학년 (선택)</button>
+          <button type="button" class="preset-grade-tab ${activePresetGradeFilter === '3' ? 'active' : ''}" data-preset-grade="3">3학년 (수능·심화)</button>
+        </div>
+      `;
+      const show1 = activePresetGradeFilter === 'all' || activePresetGradeFilter === '1';
+      const show2 = activePresetGradeFilter === 'all' || activePresetGradeFilter === '2';
+      const show3 = activePresetGradeFilter === 'all' || activePresetGradeFilter === '3';
+
+      container.innerHTML = `
+        ${filterTabsHtml}
+        ${show1 ? `<div class="preset-group-heading">1학년 공통 과목 (${GENERAL_GRADE1_PRESETS.length})</div>${GENERAL_GRADE1_PRESETS.map(renderChip).join('')}` : ''}
+        ${show2 ? `<div class="preset-group-heading">2학년 주요 선택 (${GENERAL_GRADE2_PRESETS.length})</div>${GENERAL_GRADE2_PRESETS.map(renderChip).join('')}` : ''}
+        ${show3 ? `<div class="preset-group-heading">3학년 수능 · 진로 선택 (${GENERAL_GRADE3_PRESETS.length})</div>${GENERAL_GRADE3_PRESETS.map(renderChip).join('')}` : ''}
+        <button type="button" class="subject-preset-chip custom ${customActive ? 'active' : ''}" data-preset-custom="true">
+          <span>✎ 직접 입력</span>
+        </button>
+      `;
+    } else {
+      container.innerHTML = `
+        ${DEFAULT_SUBJECT_PRESETS.map(renderChip).join('')}
+        <button type="button" class="subject-preset-chip custom ${customActive ? 'active' : ''}" data-preset-custom="true">
+          <span>✎ 직접 입력</span>
+        </button>
+      `;
+    }
+  }
+
+  function resetSubjectForm() {
+    state.editingSubjectId = null;
+    $('input-subject-name').value = '';
+    $('select-subject-level').value = isGeneralTrack() ? '공통' : 'HL';
+    $('select-subject-category').value = 'auto';
+    state.selectedSubjectBg = '#059669';
+    renderSubjectPresetChips('', false);
+    $('subject-form-heading').textContent = '+ 새 IB 과목 추가';
+    $('btn-submit-subject').textContent = '과목 추가';
+    $('btn-cancel-edit-subject').classList.add('hidden');
+    renderColorSwatches();
+    renderSubjectManagerList();
+  }
+
+  function startEditSubject(subjectId) {
+    const subj = state.subjects.find((s) => s.id === subjectId);
+    if (!subj) return;
+    state.editingSubjectId = subj.id;
+    $('input-subject-name').value = subj.name;
+    $('select-subject-level').value = subj.level || 'HL';
+    $('select-subject-category').value = subj.category || 'auto';
+    state.selectedSubjectBg = getSubjectBgHex(subj);
+    $('subject-form-heading').textContent = `과목 수정: ${formatSubjectDisplay(subj)}`;
+    $('btn-submit-subject').textContent = '수정 저장';
+    $('btn-cancel-edit-subject').classList.remove('hidden');
+    renderSubjectPresetChips(subj.name, false);
+    renderColorSwatches();
+    renderSubjectManagerList();
+    $('input-subject-name').focus();
+  }
+
+  function openSubjectManagerModal() {
+    resetSubjectForm();
+    openModal('subject-modal');
+  }
+
+  function handleSubjectFormSubmit(e) {
+    e.preventDefault();
+    const name = $('input-subject-name').value.trim();
+    const level = $('select-subject-level').value;
+    const category = $('select-subject-category').value;
+    const bgColor = state.selectedSubjectBg || '#059669';
+
+    if (!name) {
+      showToast('과목명을 입력해 주세요.', 'error');
+      return;
+    }
+
+    if (state.editingSubjectId) {
+      const target = state.subjects.find((s) => s.id === state.editingSubjectId);
+      if (target) {
+        target.name = name;
+        target.level = level;
+        target.category = category;
+        target.bgColor = bgColor;
+        Storage.saveSubjects(state.subjects);
+        renderSubjectTabs();
+        renderSidebar();
+        renderWorkspace();
+        resetSubjectForm();
+        showToast(`"${formatSubjectDisplay(target)}" 과목이 수정되었습니다.`, 'success');
+      }
+      return;
+    }
+
+    const newSubject = {
+      id: generateId('ib-subj'),
+      name,
+      level,
+      category,
+      color: 'emerald',
+      bgColor,
+      createdAt: Date.now(),
+    };
+
+    state.subjects.push(newSubject);
+    Storage.saveSubjects(state.subjects);
+
+    // Switch to the newly added subject
+    selectSubject(newSubject.id);
+    resetSubjectForm();
+    showToast(`"${formatSubjectDisplay(newSubject)}" IB 과목이 추가되었습니다.`, 'success');
+  }
+
+  function requestDeleteSubject(subjectId) {
+    const subj = state.subjects.find((s) => s.id === subjectId);
+    if (!subj) return;
+    const noteCount = state.notes.filter((n) => n.subject === subjectId).length;
+    const noteWarn =
+      noteCount > 0
+        ? `이 과목에 저장된 학습 노트 ${noteCount}개와 첨부 파일·요약·퀴즈 기록이 모두 함께 삭제됩니다.`
+        : '이 과목을 목록에서 삭제합니다.';
+
+    openConfirmModal(
+      'IB 과목 삭제 확인',
+      `"${formatSubjectDisplay(subj)}" 과목을 정말 삭제할까요? ${noteWarn}`,
+      async () => {
+        await Storage.deleteNotesBySubject(subjectId);
+        state.notes = state.notes.filter((n) => n.subject !== subjectId);
+        state.subjects = state.subjects.filter((s) => s.id !== subjectId);
+        Storage.saveSubjects(state.subjects);
+
+        if (state.editingSubjectId === subjectId) {
+          state.editingSubjectId = null;
+        }
+
+        if (state.activeSubjectId === subjectId) {
+          const nextSubj = state.subjects[0] || null;
+          state.activeSubjectId = nextSubj ? nextSubj.id : null;
+          const nextNotes = nextSubj ? getSubjectNotes(nextSubj.id) : [];
+          state.activeNoteId = nextNotes[0]?.id || null;
+          persistLastState();
+        }
+
+        renderSubjectTabs();
+        renderSidebar();
+        renderWorkspace();
+        resetSubjectForm();
+        showToast(`"${formatSubjectDisplay(subj)}" 과목이 삭제되었습니다.`);
+      }
+    );
+  }
+
+  // =========================================================================
+  // File Upload: Automatic Image Optimization (Max 1600px, JPEG 0.8) & Large PDF
+  // =========================================================================
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error('파일을 읽지 못했습니다.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /**
+   * Automatically compresses all uploaded images to max width 1600px, JPEG quality 0.8
+   * while preserving crisp legibility for textbook text & math formulas.
+   */
+  function optimizeImageFile(file, maxWidth, quality) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const objUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        let { width, height } = img;
+        if (width > maxWidth) {
+          const ratio = maxWidth / width;
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        // Fill white background so transparent PNG screenshots don't turn black in JPEG
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const commaIdx = dataUrl.indexOf(',');
+        const base64Len = commaIdx !== -1 ? dataUrl.length - commaIdx - 1 : dataUrl.length;
+        const compressedSize = Math.round((base64Len * 3) / 4);
+        resolve({
+          dataUrl,
+          size: compressedSize,
+          type: 'image/jpeg',
+          width,
+          height,
+        });
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        reject(new Error('이미지 최적화 중 오류가 발생했습니다.'));
+      };
+      img.src = objUrl;
+    });
+  }
+
+  async function handleFilesUpload(fileList) {
+    const note = getActiveNote();
+    if (!note) {
+      showToast('먼저 학습 노트를 생성하거나 선택해 주세요.', 'error');
+      return;
+    }
+
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    let addedCount = 0;
+    let totalSavedBytes = 0;
+    let totalOrigImgBytes = 0;
+
+    for (const file of files) {
+      const isImage = file.type.startsWith('image/');
+      const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+
+      if (!isImage && !isPdf) {
+        showToast(`지원하지 않는 파일 형식입니다: ${file.name} (이미지·PDF만 가능)`, 'error');
+        continue;
+      }
+
+      if (isPdf && file.size > 200 * 1024 * 1024) {
+        showToast(`브라우저 안정성을 위해 단일 PDF는 200MB 이하를 권장합니다: ${file.name}`, 'error');
+        continue;
+      }
+
+      try {
+        note.attachments = note.attachments || [];
+
+        if (isImage) {
+          const optimized = await optimizeImageFile(file, 1600, 0.8);
+          let finalDataUrl = optimized.dataUrl;
+          let finalSize = optimized.size;
+          let finalType = optimized.type;
+
+          // If original image was already tiny and smaller than JPEG, keep original
+          if (file.size < optimized.size && file.size < 150 * 1024) {
+            finalDataUrl = await readFileAsDataUrl(file);
+            finalSize = file.size;
+            finalType = file.type;
+          } else {
+            totalOrigImgBytes += file.size;
+            totalSavedBytes += Math.max(0, file.size - finalSize);
+          }
+
+          note.attachments.push({
+            id: generateId('file'),
+            name: file.name || `붙여넣은_이미지_${new Date().toLocaleTimeString()}.jpg`,
+            type: finalType,
+            size: finalSize,
+            originalSize: file.size,
+            dataUrl: finalDataUrl,
+            addedAt: Date.now(),
+          });
+          addedCount++;
+        } else {
+          // PDF: Store large PDFs (>15MB) as native Blob in IndexedDB to avoid base64 memory bloat
+          const useBlobStorage = file.size > 15 * 1024 * 1024;
+          const attachment = {
+            id: generateId('file'),
+            name: file.name || 'study-material.pdf',
+            type: 'application/pdf',
+            size: file.size,
+            addedAt: Date.now(),
+          };
+          if (useBlobStorage) {
+            attachment.blob = file;
+          } else {
+            attachment.dataUrl = await readFileAsDataUrl(file);
+          }
+          note.attachments.push(attachment);
+          addedCount++;
+        }
+      } catch (err) {
+        console.error(err);
+        showToast(`파일 업로드 실패: ${file.name}`, 'error');
+      }
+    }
+
+    if (addedCount > 0) {
+      renderAttachments(note);
+      updateContextPill();
+      await persistNote(note, true);
+      if (totalOrigImgBytes > 0 && totalSavedBytes > 0) {
+        const pct = Math.round((totalSavedBytes / totalOrigImgBytes) * 100);
+        showToast(
+          `${addedCount}개 첨부 완료 · 이미지 자동 최적화 (${formatBytes(totalSavedBytes)} 절감, -${pct}%)`,
+          'success'
+        );
+      } else {
+        showToast(`${addedCount}개 학습 자료가 첨부되었습니다.`, 'success');
+      }
+    }
+  }
+
+  function openAttachmentPreview(fileId) {
+    const note = getActiveNote();
+    if (!note) return;
+    const file = (note.attachments || []).find((f) => f.id === fileId);
+    if (!file) return;
+
+    if (state.activePreviewBlobUrl) {
+      URL.revokeObjectURL(state.activePreviewBlobUrl);
+      state.activePreviewBlobUrl = null;
+    }
+
+    $('preview-modal-title').textContent = file.name;
+    const body = $('preview-modal-body');
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+
+    if (isPdf) {
+      try {
+        let blob;
+        if (file.blob instanceof Blob) {
+          blob = file.blob;
+        } else if (file.dataUrl) {
+          const comma = file.dataUrl.indexOf(',');
+          const bin = atob(file.dataUrl.slice(comma + 1));
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          blob = new Blob([bytes], { type: 'application/pdf' });
+        }
+        if (blob) {
+          const blobUrl = URL.createObjectURL(blob);
+          state.activePreviewBlobUrl = blobUrl;
+          body.innerHTML = `<iframe src="${blobUrl}" title="${Markdown.escapeHtml(file.name)}"></iframe>`;
+        } else {
+          body.innerHTML = `<p style="color: var(--text-muted);">PDF 미리보기를 불러올 수 없습니다.</p>`;
+        }
+      } catch (_) {
+        body.innerHTML = `<iframe src="${file.dataUrl || ''}" title="${Markdown.escapeHtml(file.name)}"></iframe>`;
+      }
+    } else {
+      body.innerHTML = `<img src="${file.dataUrl}" alt="${Markdown.escapeHtml(file.name)}" />`;
+    }
+
+    openModal('preview-modal');
+  }
+
+  // =========================================================================
+  // AI Actions
+  // =========================================================================
+  function ensureApiKeyOrPrompt() {
+    const key = Storage.getApiKey();
+    if (!key) {
+      showToast('먼저 통합 설정에서 Google Gemini API Key를 입력해 주세요.', 'error');
+      openSettingsModal('api');
+      return null;
+    }
+    return key;
+  }
+
+  function updateLoadingStatusText(text) {
+    state.loading.statusText = text;
+    const el = $('ai-loading-status');
+    if (el) el.textContent = text;
+  }
+
+  async function handleGenerateWeaknessSummary() {
+    const subject = getActiveSubject();
+    if (!subject || state.loading.weakness) return;
+    const apiKey = ensureApiKeyOrPrompt();
+    if (!apiKey) return;
+
+    const sorted = getSortedWeaknesses(subject.id);
+    if (sorted.length === 0) {
+      showToast('누적된 오답이 없습니다. 먼저 퀴즈를 풀고 채점해 주세요.', 'error');
+      return;
+    }
+
+    const model = Storage.getModel();
+    state.loading.weakness = true;
+    state.loading.statusText = '';
+    state.aiError.weakness = '';
+    renderAiPanel();
+
+    try {
+      const text = await Gemini.generateWeaknessSummary(
+        subject,
+        sorted,
+        state.weaknessSort,
+        apiKey,
+        model,
+        updateLoadingStatusText
+      );
+      Storage.saveWeaknessSummary(subject.id, {
+        content: text,
+        sortLabel: state.weaknessSort === 'importance' ? '시험 중요도 순 맞춤 요약' : '실수 많은 순 맞춤 요약',
+        updatedAt: Date.now(),
+        model,
+      });
+      showToast('취약 개념 맞춤 요약이 생성되었습니다.', 'success');
+    } catch (err) {
+      console.error(err);
+      state.aiError.weakness = err.message || '약점 요약 생성 중 오류가 발생했습니다.';
+      showToast(state.aiError.weakness, 'error');
+    } finally {
+      state.loading.weakness = false;
+      state.loading.statusText = '';
+      renderAiPanel();
+    }
+  }
+
+  async function handleGenerateWeaknessQuiz() {
+    const note = getActiveNote();
+    const subject = getActiveSubject();
+    if (!note || !subject || state.loading.weakness) return;
+    const apiKey = ensureApiKeyOrPrompt();
+    if (!apiKey) return;
+
+    const sorted = getSortedWeaknesses(subject.id);
+    if (sorted.length === 0) {
+      showToast('누적된 오답이 없습니다. 먼저 퀴즈를 풀고 채점해 주세요.', 'error');
+      return;
+    }
+
+    const model = Storage.getModel();
+    state.loading.weakness = true;
+    state.loading.statusText = '';
+    state.aiError.weakness = '';
+    renderAiPanel();
+
+    try {
+      const questions = await Gemini.generateWeaknessQuiz(
+        subject,
+        sorted,
+        state.weaknessSort,
+        apiKey,
+        model,
+        updateLoadingStatusText
+      );
+      note.quiz = {
+        generatedAt: Date.now(),
+        model: `오답 클리닉 변형 퀴즈 · ${model}`,
+        questions,
+        userAnswers: {},
+        graded: false,
+        overrides: {},
+      };
+      await persistNote(note, true);
+      state.activeAiTab = 'quiz';
+      showToast('약점 공략 변형 재도전 퀴즈 5문제가 생성되었습니다!', 'success');
+    } catch (err) {
+      console.error(err);
+      state.aiError.weakness = err.message || '변형 퀴즈 생성 중 오류가 발생했습니다.';
+      showToast(state.aiError.weakness, 'error');
+    } finally {
+      state.loading.weakness = false;
+      state.loading.statusText = '';
+      renderAiPanel();
+    }
+  }
+
+  async function handleGenerateEE(kind) {
+    const meta = EE_PANEL_META[kind];
+    const note = getActiveNote();
+    const subject = getActiveSubject();
+    if (!meta || !note || !subject || state.loading[kind]) return;
+    const apiKey = ensureApiKeyOrPrompt();
+    if (!apiKey) return;
+
+    const model = Storage.getModel();
+    state.loading[kind] = true;
+    state.loading.statusText = '';
+    state.aiError[kind] = '';
+    renderAiPanel();
+
+    try {
+      let resultText = '';
+      if (kind === 'ee-rq') {
+        resultText = await Gemini.generateEERqOutline(note, subject, apiKey, model, updateLoadingStatusText);
+      } else if (kind === 'ee-rubric') {
+        resultText = await Gemini.generateEERubricFeedback(note, subject, apiKey, model, updateLoadingStatusText);
+      } else if (kind === 'ee-rrs') {
+        resultText = await Gemini.generateEERrsDraft(note, subject, apiKey, model, updateLoadingStatusText);
+      }
+
+      note[meta.field] = {
+        content: resultText,
+        updatedAt: Date.now(),
+        model: `IB EE · ${model}`,
+      };
+      await persistNote(note, true);
+      showToast(`${meta.title} 결과가 생성되었습니다.`, 'success');
+    } catch (err) {
+      console.error(err);
+      state.aiError[kind] = err.message || 'EE AI 생성 중 오류가 발생했습니다.';
+      showToast(state.aiError[kind], 'error');
+    } finally {
+      state.loading[kind] = false;
+      state.loading.statusText = '';
+      renderAiPanel();
+    }
+  }
+
+  async function handleRunStrategyAction(actionId) {
+    const note = getActiveNote();
+    const subject = getActiveSubject();
+    if (!note || !subject || state.loading.summary) return;
+
+    const noteType = ensureNoteType(note);
+    const matrix = isGeneralTrack()
+      ? Gemini.getGeneralStrategyMatrix(subject)
+      : Gemini.getStrategyMatrix(subject, noteType);
+    const actionItem = (matrix.actions || []).find((a) => a.id === actionId);
+    if (!actionItem) return;
+
+    const apiKey = ensureApiKeyOrPrompt();
+    if (!apiKey) return;
+
+    const model = Storage.getModel();
+    state.activeAiTab = 'summary';
+    state.loading.summary = true;
+    state.loading.statusText = `[${actionItem.label}] 분석을 준비 중입니다...`;
+    state.aiError.summary = '';
+    renderAiPanel();
+
+    try {
+      const resultText = await Gemini.runStrategyAction(
+        note,
+        subject,
+        noteType,
+        actionItem,
+        apiKey,
+        model,
+        updateLoadingStatusText
+      );
+      note.summary = {
+        content: resultText,
+        updatedAt: Date.now(),
+        model: `${actionItem.label} · ${model}`,
+      };
+      await persistNote(note, true);
+      showToast(`[${actionItem.label}] 분석이 완료되었습니다.`, 'success');
+    } catch (err) {
+      console.error(err);
+      state.aiError.summary = err.message || '전략 분석 생성 중 오류가 발생했습니다.';
+      showToast(state.aiError.summary, 'error');
+    } finally {
+      state.loading.summary = false;
+      state.loading.statusText = '';
+      renderAiPanel();
+    }
+  }
+
+  async function handleGenerateSummary() {
+    const note = getActiveNote();
+    const subject = getActiveSubject();
+    if (!note || !subject || state.loading.summary) return;
+    const apiKey = ensureApiKeyOrPrompt();
+    if (!apiKey) return;
+
+    const model = Storage.getModel();
+    state.loading.summary = true;
+    state.loading.statusText = '';
+    state.aiError.summary = '';
+    renderAiPanel();
+
+    try {
+      const summaryText = await Gemini.generateSummary(note, subject, apiKey, model, updateLoadingStatusText);
+      note.summary = {
+        content: summaryText,
+        updatedAt: Date.now(),
+        model: `${formatSubjectDisplay(subject)} · ${model}`,
+      };
+      await persistNote(note, true);
+      showToast('IB 맞춤 핵심 요약이 생성되었습니다.', 'success');
+    } catch (err) {
+      console.error(err);
+      state.aiError.summary = err.message || '요약 생성 중 오류가 발생했습니다.';
+      showToast(state.aiError.summary, 'error');
+    } finally {
+      state.loading.summary = false;
+      state.loading.statusText = '';
+      renderAiPanel();
+    }
+  }
+
+  async function handleGenerateQuiz() {
+    const note = getActiveNote();
+    const subject = getActiveSubject();
+    if (!note || !subject || state.loading.quiz) return;
+    const apiKey = ensureApiKeyOrPrompt();
+    if (!apiKey) return;
+
+    const model = Storage.getModel();
+    state.loading.quiz = true;
+    state.loading.statusText = '';
+    state.aiError.quiz = '';
+    renderAiPanel();
+
+    try {
+      const questions = await Gemini.generateQuiz(note, subject, apiKey, model, state.quizMode, updateLoadingStatusText);
+      note.quiz = {
+        generatedAt: Date.now(),
+        model: `${formatSubjectDisplay(subject)} · ${model}`,
+        questions,
+        userAnswers: {},
+        graded: false,
+        overrides: {},
+      };
+      await persistNote(note, true);
+      showToast(`IB 실전 퀴즈 ${questions.length}문제가 생성되었습니다.`, 'success');
+    } catch (err) {
+      console.error(err);
+      state.aiError.quiz = err.message || '퀴즈 생성 중 오류가 발생했습니다.';
+      showToast(state.aiError.quiz, 'error');
+    } finally {
+      state.loading.quiz = false;
+      state.loading.statusText = '';
+      renderAiPanel();
+    }
+  }
+
+  async function handleSendChat(presetQuestion) {
+    const note = getActiveNote();
+    const subject = getActiveSubject();
+    if (!note || !subject || state.loading.chat) return;
+
+    const inputEl = $('chat-input');
+    const question = (presetQuestion !== undefined ? presetQuestion : inputEl?.value || '').trim();
+    if (!question) return;
+
+    const apiKey = ensureApiKeyOrPrompt();
+    if (!apiKey) return;
+
+    const model = Storage.getModel();
+    note.chatHistory = note.chatHistory || [];
+
+    const historyBefore = note.chatHistory.slice();
+    note.chatHistory.push({
+      id: generateId('msg'),
+      role: 'user',
+      text: question,
+      timestamp: Date.now(),
+    });
+
+    if (inputEl) inputEl.value = '';
+    state.loading.chat = true;
+    state.loading.statusText = '';
+    renderAiPanel();
+
+    try {
+      const reply = await Gemini.askTutor(note, subject, historyBefore, question, apiKey, model, updateLoadingStatusText);
+      note.chatHistory.push({
+        id: generateId('msg'),
+        role: 'model',
+        text: reply,
+        timestamp: Date.now(),
+      });
+      await persistNote(note, true);
+    } catch (err) {
+      console.error(err);
+      note.chatHistory.push({
+        id: generateId('msg'),
+        role: 'model',
+        text: `⚠️ **오류가 발생했습니다**: ${err.message || '답변을 생성하지 못했습니다.'}`,
+        timestamp: Date.now(),
+      });
+      await persistNote(note, true);
+      showToast(err.message || '질문 응답 생성에 실패했습니다.', 'error');
+    } finally {
+      state.loading.chat = false;
+      state.loading.statusText = '';
+      renderAiPanel();
+    }
+  }
+
+  // =========================================================================
+  // Note CRUD & Subject Switching
+  // =========================================================================
+  async function createNewNote() {
+    const activeSubject = getActiveSubject();
+    if (!activeSubject) {
+      openSubjectManagerModal();
+      return;
+    }
+
+    const subjectCount = state.notes.filter((n) => n.subject === activeSubject.id).length + 1;
+    const now = Date.now();
+    const newNote = {
+      id: generateId('note'),
+      subject: activeSubject.id,
+      title: `${formatSubjectDisplay(activeSubject)} Study Note ${subjectCount}`,
+      unitTag: '',
+      noteType: 'concept',
+      noteTypeManual: false,
+      content: '',
+      attachments: [],
+      summary: null,
+      quiz: null,
+      chatHistory: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    state.notes.unshift(newNote);
+    state.activeNoteId = newNote.id;
+    state.editorMode = 'edit';
+    state.searchQuery = '';
+    $('note-search-input').value = '';
+
+    await Storage.saveNote(newNote);
+    persistLastState();
+    renderSubjectTabs();
+    renderSidebar();
+    renderWorkspace();
+    closeMobileSidebar();
+    setMobilePane('material');
+
+    showToast('새 학습 노트가 추가되었습니다.', 'success');
+  }
+
+  function moveSubjectOrder(subjectId, delta) {
+    const idx = state.subjects.findIndex((s) => s.id === subjectId);
+    if (idx === -1) return;
+    const targetIdx = idx + delta;
+    if (targetIdx < 0 || targetIdx >= state.subjects.length) return;
+
+    const [moved] = state.subjects.splice(idx, 1);
+    state.subjects.splice(targetIdx, 0, moved);
+    Storage.saveSubjects(state.subjects);
+    renderSubjectTabs();
+    if ($('subject-modal').classList.contains('open')) {
+      renderSubjectManagerList();
+    }
+  }
+
+  function reorderSubjectByDrag(sourceId, targetId) {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    const fromIdx = state.subjects.findIndex((s) => s.id === sourceId);
+    const toIdx = state.subjects.findIndex((s) => s.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+
+    const [moved] = state.subjects.splice(fromIdx, 1);
+    state.subjects.splice(toIdx, 0, moved);
+    Storage.saveSubjects(state.subjects);
+    renderSubjectTabs();
+    showToast(`"${formatSubjectDisplay(moved)}" 과목 순서가 변경되었습니다.`);
+  }
+
+  function selectSubject(subjectId) {
+    const exists = state.subjects.some((s) => s.id === subjectId);
+    if (!exists) return;
+
+    // Flush elapsed study seconds to the previous subject before switching
+    if (timerState.running) {
+      flushStudyTimerDelta();
+    }
+
+    state.activeSubjectId = subjectId;
+    state.searchQuery = '';
+    $('note-search-input').value = '';
+
+    const subjectNotes = getSubjectNotes(subjectId);
+    state.activeNoteId = subjectNotes.length > 0 ? subjectNotes[0].id : null;
+    state.editorMode = 'preview';
+
+    persistLastState();
+    renderSubjectTabs();
+    renderSidebar();
+    renderWorkspace();
+    if (global.StudyApp && global.StudyApp.IAEA) {
+      global.StudyApp.IAEA.onSubjectChanged();
+    }
+  }
+
+  function selectNote(noteId) {
+    const note = state.notes.find((n) => n.id === noteId);
+    if (!note) return;
+    state.activeNoteId = note.id;
+    state.editorMode = 'preview';
+    persistLastState();
+    renderSidebar();
+    renderWorkspace();
+    closeMobileSidebar();
+  }
+
+  function requestDeleteActiveNote() {
+    const note = getActiveNote();
+    if (!note) return;
+    openConfirmModal(
+      '노트 삭제',
+      `"${note.title || '제목 없는 노트'}"와 첨부 파일, 요약·퀴즈·채팅 기록이 모두 삭제됩니다. 계속할까요?`,
+      async () => {
+        await Storage.deleteNote(note.id);
+        state.notes = state.notes.filter((n) => n.id !== note.id);
+        const remaining = getSubjectNotes(state.activeSubjectId);
+        state.activeNoteId = remaining.length > 0 ? remaining[0].id : null;
+        persistLastState();
+        renderSubjectTabs();
+        renderSidebar();
+        renderWorkspace();
+        showToast('노트가 삭제되었습니다.');
+      }
+    );
+  }
+
+  // =========================================================================
+  // Modals & Mobile Navigation
+  // =========================================================================
+  function openModal(id) {
+    $(id).classList.add('open');
+  }
+
+  function closeModal(id) {
+    $(id).classList.remove('open');
+    if (id === 'settings-modal') {
+      applyFixedAppThemeColor(Storage.getUiThemeColor());
+    }
+    if (id === 'preview-modal' && state.activePreviewBlobUrl) {
+      URL.revokeObjectURL(state.activePreviewBlobUrl);
+      state.activePreviewBlobUrl = null;
+      $('preview-modal-body').innerHTML = '';
+    }
+  }
+
+  function openConfirmModal(title, message, onConfirm) {
+    $('confirm-modal-title').textContent = title;
+    $('confirm-modal-message').textContent = message;
+    state.confirmCallback = onConfirm;
+    openModal('confirm-modal');
+  }
+
+  // =========================================================================
+  // Settings: Dynamic Model Discovery, Storage Monitor & Scoped Backup
+  // =========================================================================
+  function populateModelDropdown(modelsList, selectedModel, recommendedId) {
+    const selectEl = $('select-model');
+    const customInput = $('input-custom-model');
+    const list = Array.isArray(modelsList) && modelsList.length > 0 ? modelsList : FALLBACK_MODELS;
+
+    const optionsHtml = list
+      .map((m) => {
+        const recTag = recommendedId && m.id === recommendedId ? ' ★ 추천' : '';
+        const label =
+          m.displayName && m.displayName !== m.id
+            ? `${m.id} (${m.displayName})${recTag}`
+            : `${m.id}${recTag}`;
+        return `<option value="${Markdown.escapeHtml(m.id)}">${Markdown.escapeHtml(label)}</option>`;
+      })
+      .join('');
+
+    selectEl.innerHTML = `${optionsHtml}<option value="custom">직접 모델명 입력...</option>`;
+
+    const current = (selectedModel || Storage.getModel()).trim();
+    if (list.some((m) => m.id === current)) {
+      selectEl.value = current;
+      customInput.classList.add('hidden');
+      customInput.value = '';
+    } else if (current) {
+      selectEl.value = 'custom';
+      customInput.classList.remove('hidden');
+      customInput.value = current;
+    } else {
+      selectEl.value = list[0].id;
+      customInput.classList.add('hidden');
+    }
+  }
+
+  async function refreshAvailableModels(apiKey, options) {
+    const opts = options || {};
+    const key = (apiKey !== undefined ? apiKey : $('input-api-key').value).trim();
+    const statusEl = $('model-fetch-status');
+
+    if (!key) {
+      populateModelDropdown(FALLBACK_MODELS, Storage.getModel());
+      if (statusEl) {
+        statusEl.textContent = 'API 키를 입력하면 사용 가능한 모델 목록을 자동으로 불러옵니다.';
+      }
+      return null;
+    }
+
+    if (statusEl) {
+      statusEl.textContent = '내 API 키로 사용 가능한 Gemini 모델 목록을 불러오는 중...';
+    }
+
+    try {
+      const { models, recommendedDefault } = await Gemini.fetchAvailableModels(key);
+      Storage.setCachedModels(models);
+
+      const savedModel = Storage.getModel();
+      const isSavedValid = models.some((m) => m.id === savedModel);
+      const nextModel = isSavedValid && !opts.forceRecommended ? savedModel : recommendedDefault;
+
+      populateModelDropdown(models, nextModel, recommendedDefault);
+
+      if (!isSavedValid || opts.autoSaveDefault) {
+        Storage.setModel(nextModel);
+      }
+
+      if (statusEl) {
+        statusEl.textContent = `사용 가능한 Gemini 모델 ${models.length}개 불러옴 · 기본 모델: ${nextModel}`;
+      }
+      return { models, recommendedDefault, selectedModel: nextModel };
+    } catch (err) {
+      const cached = Storage.getCachedModels();
+      populateModelDropdown(cached || FALLBACK_MODELS, Storage.getModel());
+      if (statusEl) {
+        statusEl.textContent = `모델 목록 자동 조회 실패: ${err.message || 'API 키를 확인해 주세요.'}`;
+      }
+      return null;
+    }
+  }
+
+  async function renderStorageMonitor() {
+    const est = await Storage.estimateStorage();
+    const fillEl = $('storage-progress-fill');
+    const pctEl = $('storage-usage-percent');
+    const usedEl = $('storage-used-text');
+    const remainEl = $('storage-remain-text');
+    const detailEl = $('storage-app-detail');
+
+    let totalAttachments = 0;
+    let totalAttachBytes = 0;
+    for (const n of state.notes) {
+      const atts = n.attachments || [];
+      totalAttachments += atts.length;
+      for (const a of atts) totalAttachBytes += a.size || 0;
+    }
+
+    if (est.supported && est.quota > 0) {
+      const pctDisplay = est.percent < 0.1 && est.usage > 0 ? '< 0.1%' : `${est.percent.toFixed(1)}%`;
+      pctEl.textContent = pctDisplay;
+      fillEl.style.width = `${Math.max(est.usage > 0 ? 1.5 : 0, est.percent)}%`;
+      fillEl.classList.remove('warn', 'danger');
+      if (est.percent >= 85) fillEl.classList.add('danger');
+      else if (est.percent >= 65) fillEl.classList.add('warn');
+
+      usedEl.textContent = `사용 중: ${formatBytes(est.usage)}`;
+      remainEl.textContent = `여유 공간: ${formatBytes(est.remaining)} (총 ${formatBytes(est.quota)})`;
+    } else {
+      pctEl.textContent = '지원 안 됨';
+      fillEl.style.width = '0%';
+      usedEl.textContent = `앱 첨부 용량: ${formatBytes(totalAttachBytes)}`;
+      remainEl.textContent = '브라우저 용량 추정 API 미지원';
+    }
+
+    detailEl.textContent = `현재 저장됨: IB 과목 ${state.subjects.length}개 · 학습 노트 ${state.notes.length}개 · 첨부 파일 ${totalAttachments}개 (${formatBytes(totalAttachBytes)})`;
+
+    // Populate backup scope selector
+    const scopeSelect = $('select-backup-scope');
+    const prevScope = scopeSelect.value || 'all';
+    const subjectOpts = state.subjects
+      .map((subj) => {
+        const sNotes = state.notes.filter((n) => n.subject === subj.id);
+        let sBytes = 0;
+        for (const n of sNotes) {
+          for (const a of n.attachments || []) sBytes += a.size || 0;
+        }
+        return `<option value="${Markdown.escapeHtml(subj.id)}">${Markdown.escapeHtml(formatSubjectDisplay(subj))} (노트 ${sNotes.length}개 · ${formatBytes(sBytes)})</option>`;
+      })
+      .join('');
+
+    scopeSelect.innerHTML = `<option value="all">전체 학습 데이터 (모든 IB 과목 · 노트 ${state.notes.length}개)</option>${subjectOpts}`;
+    if (prevScope === 'all' || state.subjects.some((s) => s.id === prevScope)) {
+      scopeSelect.value = prevScope;
+    }
+  }
+
+  function switchSettingsTab(tabName) {
+    state.activeSettingsTab = tabName || 'theme';
+    document.querySelectorAll('#settings-tabs [data-settings-tab]').forEach((btn) => {
+      const active = btn.dataset.settingsTab === state.activeSettingsTab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('#settings-modal [data-settings-panel]').forEach((panel) => {
+      panel.classList.toggle('hidden', panel.dataset.settingsPanel !== state.activeSettingsTab);
+    });
+    if (state.activeSettingsTab === 'data') {
+      renderStorageMonitor();
+    }
+  }
+
+  function renderAppThemePresets() {
+    const container = $('app-theme-presets');
+    if (!container) return;
+    const current = (state.pendingAppThemeColor || Storage.getUiThemeColor()).toLowerCase();
+    const picker = $('input-app-theme-color');
+    const hexLabel = $('app-theme-color-hex');
+    if (picker) picker.value = current;
+    if (hexLabel) hexLabel.textContent = current.toUpperCase();
+
+    container.innerHTML = APP_THEME_PRESETS.map(
+      (p) => `
+        <button
+          type="button"
+          class="theme-preset-card ${current === p.hex.toLowerCase() ? 'active' : ''}"
+          data-app-theme-hex="${p.hex}"
+        >
+          <span class="theme-preset-dot" style="background: ${p.hex};"></span>
+          <span>${Markdown.escapeHtml(p.label)}</span>
+        </button>
+      `
+    ).join('');
+  }
+
+  function openSettingsModal(initialTab) {
+    const savedKey = Storage.getApiKey();
+    $('input-api-key').value = savedKey;
+    $('input-api-key').type = 'password';
+    $('btn-toggle-key-visibility').textContent = '보기';
+
+    const fbInput = $('input-firebase-url');
+    if (fbInput) fbInput.value = Storage.getFirebaseUrl();
+    const nickInput = $('input-chat-nickname');
+    if (nickInput) nickInput.value = Storage.getChatNickname();
+
+    state.pendingAppThemeColor = Storage.getUiThemeColor();
+    renderAppThemePresets();
+
+    const cached = Storage.getCachedModels();
+    populateModelDropdown(cached || FALLBACK_MODELS, Storage.getModel());
+    $('api-test-alert').classList.add('hidden');
+
+    switchSettingsTab(initialTab || 'theme');
+    renderStorageMonitor();
+    openModal('settings-modal');
+
+    if (savedKey) {
+      refreshAvailableModels(savedKey, { autoSaveDefault: false });
+    } else {
+      $('model-fetch-status').textContent = 'API 키를 입력하면 사용 가능한 모델 목록을 자동으로 불러옵니다.';
+    }
+  }
+
+  function getSelectedModalModel() {
+    const val = $('select-model').value;
+    if (val === 'custom') {
+      return $('input-custom-model').value.trim() || 'gemini-3.5-flash-lite';
+    }
+    return val;
+  }
+
+  function openMobileSidebar() {
+    $('sidebar').classList.add('open');
+    $('sidebar-backdrop').classList.add('open');
+  }
+
+  function closeMobileSidebar() {
+    $('sidebar').classList.remove('open');
+    $('sidebar-backdrop').classList.remove('open');
+  }
+
+  function setMobilePane(pane) {
+    state.mobilePane = pane;
+    $('workspace').setAttribute('data-mobile-pane', pane);
+    document.querySelectorAll('.pane-switch-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mobileTarget === pane);
+    });
+  }
+
+  // =========================================================================
+  // Event Listeners Binding
+  // =========================================================================
+  // =========================================================================
+  // PWA Install Prompt (`beforeinstallprompt`) Controller
+  // =========================================================================
+  function isRunningStandalonePwa() {
+    return (
+      (global.matchMedia && global.matchMedia('(display-mode: standalone)').matches) ||
+      global.navigator.standalone === true
+    );
+  }
+
+  function updatePwaInstallUI() {
+    const headerBtn = $('btn-install-pwa-header');
+    const modalBtn = $('btn-install-pwa');
+    const statusEl = $('pwa-install-status');
+
+    if (isRunningStandalonePwa()) {
+      if (headerBtn) headerBtn.classList.add('hidden');
+      if (modalBtn) modalBtn.classList.add('hidden');
+      if (statusEl) statusEl.textContent = '이미 기기에 독립 앱(PWA)으로 설치되어 실행 중입니다.';
+      return;
+    }
+
+    if (deferredInstallPrompt) {
+      if (headerBtn) headerBtn.classList.remove('hidden');
+      if (modalBtn) modalBtn.classList.remove('hidden');
+      if (statusEl) {
+        statusEl.textContent = '지금 바로 기기에 독립 앱으로 설치할 수 있습니다. (오프라인 노트 열람 지원)';
+      }
+      return;
+    }
+
+    if (headerBtn) headerBtn.classList.add('hidden');
+    if (modalBtn) modalBtn.classList.add('hidden');
+
+    if (statusEl) {
+      const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !global.MSStream;
+      statusEl.textContent = isIos
+        ? 'iOS Safari: 하단 [공유] 버튼 → [홈 화면에 추가]를 선택해 앱으로 설치하세요.'
+        : '브라우저 주소창 우측 설치 아이콘 또는 메뉴에서 앱 설치를 지원할 때 [기기에 앱으로 설치] 버튼이 활성화됩니다.';
+    }
+  }
+
+  async function triggerPwaInstall() {
+    if (!deferredInstallPrompt) {
+      showToast('현재 브라우저에서 설치 프롬프트를 준비 중이거나 이미 설치되었습니다.');
+      return;
+    }
+    try {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice && choice.outcome === 'accepted') {
+        showToast('IB StudyMate 앱 설치를 시작합니다!', 'success');
+      }
+    } catch (err) {
+      console.warn('[PWA] Install prompt error:', err);
+    } finally {
+      deferredInstallPrompt = null;
+      updatePwaInstallUI();
+    }
+  }
+
+  // =========================================================================
+  // 100-Point Score Converter & Per-Subject Grade Log
+  // =========================================================================
+  let activeGradeSystem = '5'; // '5' (2022 개정 5등급제) | '9' (수능 9등급제)
+
+  function getGeneralGradeInfo(score100, system) {
+    const cuts =
+      system === '9'
+        ? [
+            { grade: 1, min: 92, pct: '상위 4%' },
+            { grade: 2, min: 85, pct: '상위 11%' },
+            { grade: 3, min: 77, pct: '상위 23%' },
+            { grade: 4, min: 68, pct: '상위 40%' },
+            { grade: 5, min: 58, pct: '상위 60%' },
+            { grade: 6, min: 48, pct: '상위 77%' },
+            { grade: 7, min: 38, pct: '상위 89%' },
+            { grade: 8, min: 28, pct: '상위 96%' },
+            { grade: 9, min: 0, pct: '하위 4%' },
+          ]
+        : [
+            { grade: 1, min: 90, pct: '상위 10%' },
+            { grade: 2, min: 78, pct: '상위 34%' },
+            { grade: 3, min: 62, pct: '상위 66%' },
+            { grade: 4, min: 44, pct: '상위 90%' },
+            { grade: 5, min: 0, pct: '하위 10%' },
+          ];
+    const idx = cuts.findIndex((c) => score100 >= c.min);
+    const current = cuts[idx === -1 ? cuts.length - 1 : idx];
+    const nextHigher = idx > 0 ? cuts[idx - 1] : null;
+    return { current, nextHigher, systemLabel: system === '9' ? '9등급제 (수능)' : '5등급제 (2022 개정)' };
+  }
+
+  function renderGeneralGradeSimulator() {
+    const box = $('score-general-grade-box');
+    if (!box) return;
+    if (!isGeneralTrack() || !lastConvertedScore) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
+    const { current, nextHigher, systemLabel } = getGeneralGradeInfo(lastConvertedScore.converted, activeGradeSystem);
+    const badgeEl = $('grade-sim-badge');
+    const detailEl = $('grade-sim-detail');
+    if (badgeEl) badgeEl.textContent = `예상 ${current.grade}등급 (${current.pct} · ${systemLabel})`;
+    if (detailEl) {
+      if (nextHigher) {
+        const neededRaw = Math.ceil((nextHigher.min / 100) * lastConvertedScore.maxScore * 10) / 10;
+        const deltaRaw = Math.max(0, Math.round((neededRaw - lastConvertedScore.userScore) * 10) / 10);
+        detailEl.innerHTML = `다음 목표인 <strong>${nextHigher.grade}등급 (${nextHigher.min}점 이상)</strong>까지 원점수 <strong>+${deltaRaw}점</strong> (목표 원점수 ${neededRaw} / ${lastConvertedScore.maxScore}점) 필요합니다.`;
+      } else {
+        detailEl.innerHTML = `축하합니다! 현재 점수는 <strong>최상위 1등급</strong> 안정권입니다. 만점 유지를 목표로 오답 원인 클리닉을 점검해 보세요.`;
+      }
+    }
+    box.querySelectorAll('[data-grade-system]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.gradeSystem === activeGradeSystem);
+    });
+  }
+
+  function getScoreAchievementTier(score100) {
+    if (isGeneralTrack()) {
+      const { current } = getGeneralGradeInfo(score100, activeGradeSystem);
+      const level = current.grade === 1 ? 'ok' : current.grade === 2 ? 'low' : current.grade <= 3 ? 'warn' : 'danger';
+      return { level, label: `예상 ${current.grade}등급 (${current.pct})` };
+    }
+    if (score100 >= 80) {
+      return { level: 'ok', label: '최상위권 (IB 7점권 참고)' };
+    }
+    if (score100 >= 65) {
+      return { level: 'low', label: '우수 (IB 5~6점권 참고)' };
+    }
+    if (score100 >= 50) {
+      return { level: 'warn', label: '보통 (IB 4점권 참고)' };
+    }
+    return { level: 'danger', label: '보완 필요 (IB 1~3점권 참고)' };
+  }
+
+  function renderScoreHistory() {
+    const subject = getActiveSubject();
+    const listEl = $('score-history-list');
+    const avgEl = $('score-history-avg');
+    const headingEl = $('score-history-heading');
+
+    if (!subject) {
+      if (headingEl) headingEl.textContent = '과목 성적 기록';
+      if (avgEl) avgEl.textContent = '과목 없음';
+      if (listEl) listEl.innerHTML = `<div class="form-hint">과목을 먼저 선택해 주세요.</div>`;
+      return;
+    }
+
+    const records = Storage.getScoreRecords(subject.id);
+    if (headingEl) headingEl.textContent = `${formatSubjectDisplay(subject)} 성적 기록`;
+
+    if (records.length === 0) {
+      if (avgEl) avgEl.textContent = '기록 없음';
+      if (listEl) {
+        listEl.innerHTML = `<div style="padding: 14px; text-align: center; font-size: 12.5px; color: var(--text-muted); border: 1px dashed var(--border-default); border-radius: var(--radius-sm);">아직 기록된 성적이 없습니다. 위에서 점수를 환산한 뒤 [현재 과목 성적표에 기록]을 눌러 추이를 쌓아보세요.</div>`;
+      }
+      return;
+    }
+
+    const avg = records.reduce((sum, r) => sum + Number(r.converted || 0), 0) / records.length;
+    if (avgEl) avgEl.textContent = `평균 ${avg.toFixed(1)}점 · ${records.length}회`;
+
+    listEl.innerHTML = records
+      .map((r) => {
+        const tier = getScoreAchievementTier(Number(r.converted || 0));
+        return `
+          <div class="score-history-item">
+            <div class="score-history-info">
+              <span class="score-history-title">${Markdown.escapeHtml(r.label || '시험/평가 기록')}</span>
+              <span class="score-history-sub">${Markdown.escapeHtml(r.dateStr || '')} · 원점수 ${r.userScore} / ${r.maxScore}</span>
+            </div>
+            <div class="score-history-right">
+              <span class="ee-wc-pill ${tier.level}" style="font-size: 10px;">${tier.label.split(' ')[0]}</span>
+              <span class="score-history-pct">${Number(r.converted).toFixed(1)}점</span>
+              <button type="button" class="btn-icon" data-delete-score="${Markdown.escapeHtml(r.id)}" title="기록 삭제" aria-label="기록 삭제" style="width: 26px; height: 26px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  // Custom Written / Performance Score Ratio State & Renderer
+  let activeScoreTab = 'single';
+  let currentWeightCfg = null;
+
+  function switchScoreCalcTab(tab) {
+    activeScoreTab = tab === 'weighted' ? 'weighted' : 'single';
+    document.querySelectorAll('[data-score-tab]').forEach((b) => {
+      const act = b.dataset.scoreTab === activeScoreTab;
+      b.classList.toggle('active', act);
+      b.setAttribute('aria-selected', String(act));
+    });
+    const singleEl = $('score-tab-single');
+    const weightedEl = $('score-tab-weighted');
+    if (singleEl) singleEl.classList.toggle('hidden', activeScoreTab !== 'single');
+    if (weightedEl) weightedEl.classList.toggle('hidden', activeScoreTab !== 'weighted');
+    if (activeScoreTab === 'weighted') {
+      renderWeightedScoreUI();
+    }
+  }
+
+  function renderWeightedScoreUI() {
+    const subject = getActiveSubject();
+    if (!currentWeightCfg) {
+      currentWeightCfg = Storage.getScoreWeights(subject ? subject.id : null);
+    }
+
+    const slider = $('input-weight-slider');
+    const wInput = $('input-written-pct');
+    const pInput = $('input-perf-pct');
+    if (slider) slider.value = String(currentWeightCfg.writtenPct);
+    if (wInput) wInput.value = String(currentWeightCfg.writtenPct);
+    if (pInput) pInput.value = String(currentWeightCfg.perfPct);
+    if ($('weight-written-label')) $('weight-written-label').textContent = `${currentWeightCfg.writtenPct}%`;
+    if ($('weight-perf-label')) $('weight-perf-label').textContent = `${currentWeightCfg.perfPct}%`;
+
+    const renderList = (containerId, items, group) => {
+      const box = $(containerId);
+      if (!box) return;
+      box.innerHTML = items
+        .map(
+          (item, idx) => `
+          <div class="weight-item-row" data-weight-group="${group}" data-weight-idx="${idx}">
+            <input type="text" class="form-input" data-wf="name" value="${Markdown.escapeHtml(item.name)}" placeholder="항목명" />
+            <input type="number" class="form-input" data-wf="weight" min="0" max="100" step="1" value="${item.weight}" placeholder="비율%" title="반영 비율(%)" />
+            <input type="number" class="form-input" data-wf="max" min="1" step="any" value="${item.max}" placeholder="만점" title="만점 점수" />
+            <input type="number" class="form-input" data-wf="score" min="0" step="any" value="${item.score === '' ? '' : item.score}" placeholder="내 점수" title="내 점수" />
+            <button type="button" class="btn-icon" data-remove-weight-item="${group}:${idx}" title="항목 삭제" aria-label="항목 삭제" ${items.length <= 1 ? 'disabled' : ''}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        `
+        )
+        .join('');
+    };
+
+    renderList('weight-written-list', currentWeightCfg.writtenItems, 'written');
+    renderList('weight-perf-list', currentWeightCfg.perfItems, 'perf');
+    recalcWeightedTotals();
+  }
+
+  function recalcWeightedTotals() {
+    if (!currentWeightCfg) return;
+    const subject = getActiveSubject();
+    if (subject) Storage.saveScoreWeights(subject.id, currentWeightCfg);
+
+    const writtenSumPct = currentWeightCfg.writtenItems.reduce((s, it) => s + (Number(it.weight) || 0), 0);
+    const perfSumPct = currentWeightCfg.perfItems.reduce((s, it) => s + (Number(it.weight) || 0), 0);
+    const topSum = (Number(currentWeightCfg.writtenPct) || 0) + (Number(currentWeightCfg.perfPct) || 0);
+    const itemTotalPct = writtenSumPct + perfSumPct;
+
+    const totalBadge = $('weight-total-badge');
+    const warnBox = $('weight-warning-box');
+    if (totalBadge) {
+      totalBadge.textContent = `세부 합계 ${itemTotalPct}%`;
+      totalBadge.className = itemTotalPct === 100 && topSum === 100 ? 'badge accent' : 'badge';
+    }
+
+    const warnings = [];
+    if (topSum !== 100) {
+      warnings.push(`지필(${currentWeightCfg.writtenPct}%) + 수행(${currentWeightCfg.perfPct}%) 합계가 ${topSum}%입니다. 총합이 100%가 되도록 맞춰 주세요.`);
+    }
+    if (itemTotalPct !== 100) {
+      warnings.push(`세부 평가 항목 비율 합계가 ${itemTotalPct}%입니다. (지필 세부 ${writtenSumPct}% + 수행 세부 ${perfSumPct}% → 100% 권장)`);
+    }
+    if (warnBox) {
+      if (warnings.length > 0) {
+        warnBox.textContent = warnings.join(' ');
+        warnBox.classList.remove('hidden');
+      } else {
+        warnBox.classList.add('hidden');
+      }
+    }
+
+    const calcGroupScore = (items) =>
+      items.reduce((sum, it) => {
+        const w = Number(it.weight) || 0;
+        const m = Number(it.max) || 0;
+        const sc = it.score === '' ? NaN : Number(it.score);
+        if (m > 0 && Number.isFinite(sc) && sc >= 0) {
+          return sum + Math.min(sc, m) / m * w;
+        }
+        return sum;
+      }, 0);
+
+    const wEarned = calcGroupScore(currentWeightCfg.writtenItems);
+    const pEarned = calcGroupScore(currentWeightCfg.perfItems);
+    const totalEarned = Math.round((wEarned + pEarned) * 10) / 10;
+
+    if ($('weight-final-value')) {
+      $('weight-final-value').innerHTML = `${totalEarned.toFixed(1)}점 <span class="score-result-denom">/ 100점</span>`;
+    }
+    if ($('weight-result-breakdown')) {
+      const tier = getScoreAchievementTier(totalEarned);
+      $('weight-result-breakdown').textContent = `지필 ${wEarned.toFixed(1)}점 + 수행 ${pEarned.toFixed(1)}점 · ${tier.label}`;
+    }
+  }
+
+  function applyWeightPreset(writtenPct, perfPct) {
+    if (!currentWeightCfg) return;
+    currentWeightCfg.writtenPct = writtenPct;
+    currentWeightCfg.perfPct = perfPct;
+
+    const distribute = (items, target) => {
+      if (!items.length) return;
+      const base = Math.floor(target / items.length);
+      let rem = target - base * items.length;
+      items.forEach((it) => {
+        it.weight = base + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem -= 1;
+      });
+    };
+    distribute(currentWeightCfg.writtenItems, writtenPct);
+    distribute(currentWeightCfg.perfItems, perfPct);
+    renderWeightedScoreUI();
+  }
+
+  function openScoreCalcModal() {
+    const subject = getActiveSubject();
+    const pill = $('score-calc-subject-pill');
+    if (pill) pill.textContent = subject ? formatSubjectDisplay(subject) : '과목 미선택';
+
+    currentWeightCfg = Storage.getScoreWeights(subject ? subject.id : null);
+    $('score-calc-error').classList.add('hidden');
+    $('score-calc-result').classList.add('hidden');
+    lastConvertedScore = null;
+    renderScoreHistory();
+    renderWeightedScoreUI();
+    openModal('score-calc-modal');
+    setTimeout(() => $('input-score-max')?.focus(), 100);
+  }
+
+  function handleScoreConvertSubmit(e) {
+    e.preventDefault();
+    const errEl = $('score-calc-error');
+    const resEl = $('score-calc-result');
+    const maxRaw = $('input-score-max').value.trim();
+    const userRaw = $('input-score-user').value.trim();
+    const labelVal = $('input-score-label').value.trim();
+
+    const maxScore = Number(maxRaw);
+    const userScore = Number(userRaw);
+
+    const showErr = (msg) => {
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+      resEl.classList.add('hidden');
+      lastConvertedScore = null;
+    };
+
+    if (!maxRaw || !Number.isFinite(maxScore) || maxScore <= 0) {
+      showErr('만점 점수는 0보다 큰 숫자로 입력해 주세요. (예: 45, 80, 110)');
+      return;
+    }
+    if (userRaw === '' || !Number.isFinite(userScore) || userScore < 0) {
+      showErr('내 점수(사용자 점수)는 0 이상의 숫자로 입력해 주세요.');
+      return;
+    }
+    if (userScore > maxScore) {
+      showErr(`내 점수(${userScore})가 만점 점수(${maxScore})를 초과할 수 없습니다.`);
+      return;
+    }
+
+    errEl.classList.add('hidden');
+    const converted = Math.round((userScore / maxScore) * 1000) / 10;
+    const tier = getScoreAchievementTier(converted);
+
+    lastConvertedScore = {
+      label: labelVal || '시험/평가',
+      maxScore,
+      userScore,
+      converted,
+    };
+
+    $('score-result-value').innerHTML = `${converted.toFixed(1)}점 <span class="score-result-denom">/ 100점</span>`;
+    const fill = $('score-result-fill');
+    fill.className = `quota-bar-fill ${tier.level}`;
+    fill.style.width = `${Math.min(100, converted)}%`;
+
+    const badge = $('score-result-badge');
+    badge.className = `ee-wc-pill ${tier.level}`;
+    badge.textContent = tier.label;
+    $('score-result-raw').textContent = `원점수 ${userScore} / ${maxScore}`;
+    renderGeneralGradeSimulator();
+
+    resEl.classList.remove('hidden');
+  }
+
+  function handleSaveScoreRecord() {
+    const subject = getActiveSubject();
+    if (!subject) {
+      showToast('먼저 상단에서 과목을 선택해 주세요.', 'error');
+      return;
+    }
+    if (!lastConvertedScore) {
+      showToast('먼저 [환산] 버튼을 눌러 점수를 계산해 주세요.', 'error');
+      return;
+    }
+
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+
+    Storage.addScoreRecord(subject.id, {
+      id: generateId('score'),
+      label: lastConvertedScore.label,
+      maxScore: lastConvertedScore.maxScore,
+      userScore: lastConvertedScore.userScore,
+      converted: lastConvertedScore.converted,
+      dateStr,
+      createdAt: Date.now(),
+    });
+
+    renderScoreHistory();
+    showToast(`${formatSubjectDisplay(subject)} 성적표에 ${lastConvertedScore.converted.toFixed(1)}점이 기록되었습니다.`, 'success');
+  }
+
+  // =========================================================================
+  // Export to A4 PDF (@media print) & Google Docs (Rich HTML Copy + .doc)
+  // =========================================================================
+  function getTodayStamp() {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return { dateStr: `${yyyy}.${mm}.${dd}`, yyyymmdd: `${yyyy}${mm}${dd}` };
+  }
+
+  function sanitizeFilenamePart(str) {
+    return String(str || 'StudyMate')
+      .replace(/[\\/:*?"<>|]+/g, '')
+      .replace(/\s+/g, '_')
+      .slice(0, 40);
+  }
+
+  function buildQuizMarkdownAndPrintHtml(quiz) {
+    const questions = (quiz && Array.isArray(quiz.questions)) ? quiz.questions : [];
+    const mdLines = [];
+    const htmlBlocks = [];
+
+    questions.forEach((q, idx) => {
+      const tags = [q.paperTag, q.commandTerm].filter(Boolean).join(' · ');
+      mdLines.push(`### 문제 ${idx + 1}${tags ? ` (${tags})` : ''}`);
+      mdLines.push(q.question || '');
+      if (q.type === 'multiple_choice' && Array.isArray(q.options)) {
+        q.options.forEach((opt, oIdx) => mdLines.push(`${oIdx + 1}. ${opt}`));
+      }
+      mdLines.push(`\n- **정답**: ${q.correctAnswer || ''}`);
+      if (Array.isArray(q.markschemeKeywords) && q.markschemeKeywords.length > 0) {
+        mdLines.push(`- **IB Markscheme 필수 키워드**: ${q.markschemeKeywords.join(', ')}`);
+      }
+      if (q.commandTermFeedback) {
+        mdLines.push(`- **지시어 요구 수준**: ${q.commandTermFeedback}`);
+      }
+      mdLines.push(`- **해설**: ${q.explanation || ''}\n`);
+
+      const optsHtml =
+        q.type === 'multiple_choice' && Array.isArray(q.options)
+          ? `<ol style="margin: 6px 0 8px 18px; padding: 0;">${q.options
+              .map((opt) => `<li style="margin: 2px 0;">${Markdown.renderInline(opt)}</li>`)
+              .join('')}</ol>`
+          : '';
+      const kwHtml =
+        Array.isArray(q.markschemeKeywords) && q.markschemeKeywords.length > 0
+          ? `<p style="margin: 4px 0;"><strong>IB Markscheme 필수 키워드:</strong> ${q.markschemeKeywords
+              .map((kw) => Markdown.renderInline(kw))
+              .join(' · ')}</p>`
+          : '';
+      const ctHtml = q.commandTermFeedback
+        ? `<p style="margin: 4px 0;"><strong>지시어 요구 수준:</strong> ${Markdown.renderInline(q.commandTermFeedback)}</p>`
+        : '';
+
+      htmlBlocks.push(`
+        <div class="print-quiz-item">
+          <h3 style="margin: 0 0 6px;">문제 ${idx + 1}${tags ? ` (${Markdown.escapeHtml(tags)})` : ''}</h3>
+          <p style="margin: 0 0 6px; font-weight: 600;">${Markdown.renderInline(q.question)}</p>
+          ${optsHtml}
+          <p style="margin: 6px 0 4px;"><strong>정답:</strong> ${Markdown.renderInline(q.correctAnswer)}</p>
+          ${kwHtml}
+          ${ctHtml}
+          <div style="margin-top: 4px;"><strong>해설:</strong> ${Markdown.render(q.explanation)}</div>
+        </div>
+      `);
+    });
+
+    return {
+      markdown: mdLines.join('\n'),
+      bodyHtml: htmlBlocks.join(''),
+    };
+  }
+
+  /**
+   * Produces clean, Google-Docs-friendly HTML with inline styles and deduplicated KaTeX
+   * (removes hidden .katex-mathml so pasting into Google Docs never duplicates formulas).
+   */
+  function buildGoogleDocsRichHtml(headerInfo, renderedBodyHtml) {
+    const temp = document.createElement('div');
+    temp.innerHTML = renderedBodyHtml;
+
+    temp.querySelectorAll('.katex-mathml').forEach((el) => el.remove());
+
+    temp.querySelectorAll('h1').forEach((el) => {
+      el.setAttribute('style', 'font-size: 18pt; font-weight: 700; color: #0f172a; margin: 14pt 0 6pt;');
+    });
+    temp.querySelectorAll('h2').forEach((el) => {
+      el.setAttribute('style', 'font-size: 14pt; font-weight: 700; color: #0f172a; border-bottom: 1px solid #cbd5e1; padding-bottom: 4pt; margin: 14pt 0 6pt;');
+    });
+    temp.querySelectorAll('h3').forEach((el) => {
+      el.setAttribute('style', 'font-size: 12pt; font-weight: 700; color: #1e293b; margin: 10pt 0 4pt;');
+    });
+    temp.querySelectorAll('p').forEach((el) => {
+      el.setAttribute('style', 'margin: 5pt 0; line-height: 1.6;');
+    });
+    temp.querySelectorAll('table').forEach((el) => {
+      el.setAttribute('style', 'width: 100%; border-collapse: collapse; margin: 10pt 0; font-size: 10pt;');
+    });
+    temp.querySelectorAll('th').forEach((el) => {
+      el.setAttribute('style', 'border: 1px solid #94a3b8; background-color: #f1f5f9; padding: 6pt 8pt; font-weight: 700; text-align: left;');
+    });
+    temp.querySelectorAll('td').forEach((el) => {
+      el.setAttribute('style', 'border: 1px solid #cbd5e1; padding: 6pt 8pt; text-align: left;');
+    });
+    temp.querySelectorAll('blockquote').forEach((el) => {
+      el.setAttribute('style', 'border-left: 3px solid #334155; background-color: #f8fafc; padding: 8pt 10pt; margin: 8pt 0; color: #1e293b;');
+    });
+    temp.querySelectorAll('ul, ol').forEach((el) => {
+      el.setAttribute('style', 'margin: 6pt 0 6pt 18pt;');
+    });
+
+    return `
+      <div style="font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', Arial, sans-serif; color: #111827; font-size: 10.5pt; line-height: 1.6;">
+        <p style="font-size: 9.5pt; color: #475569; margin: 0 0 4pt;"><strong>IB StudyMate</strong> · ${Markdown.escapeHtml(headerInfo.subjectName)} · ${Markdown.escapeHtml(headerInfo.docTypeLabel)} · ${headerInfo.dateStr}</p>
+        <h1 style="font-size: 18pt; font-weight: 800; color: #0f172a; margin: 0 0 4pt;">${Markdown.escapeHtml(headerInfo.title)}</h1>
+        ${headerInfo.unitTag ? `<p style="font-size: 10pt; color: #64748b; margin: 0 0 12pt;">${Markdown.escapeHtml(headerInfo.unitTag)}</p>` : ''}
+        <hr style="border: none; border-top: 2px solid #0f172a; margin: 8pt 0 14pt;" />
+        ${temp.innerHTML}
+      </div>
+    `.trim();
+  }
+
+  function buildExportPayload(kind, customTitle) {
+    const subject = getActiveSubject();
+    const note = getActiveNote();
+    if (!subject) return null;
+
+    const subjectName = formatSubjectDisplay(subject);
+    const { dateStr, yyyymmdd } = getTodayStamp();
+
+    let docTypeLabel = '학습 요약';
+    let title = note?.title || `${subjectName} 학습 자료`;
+    let unitTag = note?.unitTag || '';
+    let markdown = '';
+    let bodyHtml = '';
+
+    if (kind === 'summary') {
+      if (!String(note?.summary?.content || '').trim()) return null;
+      docTypeLabel = '핵심요약';
+      markdown = note.summary.content;
+      bodyHtml = Markdown.render(markdown);
+    } else if (kind === 'quiz') {
+      if (!note?.quiz?.questions?.length) return null;
+      docTypeLabel = '실전퀴즈_해설';
+      const built = buildQuizMarkdownAndPrintHtml(note.quiz);
+      if (!String(built.markdown || '').trim()) return null;
+      markdown = built.markdown;
+      bodyHtml = built.bodyHtml;
+    } else if (kind === 'weakness') {
+      const saved = Storage.getWeaknessSummary(subject.id);
+      if (!String(saved?.content || '').trim()) return null;
+      docTypeLabel = '약점클리닉';
+      title = `${subjectName} 맞춤형 약점 복습 요약`;
+      unitTag = saved.sortLabel || '';
+      markdown = saved.content;
+      bodyHtml = Markdown.render(markdown);
+    } else if (kind === 'chat') {
+      const history = Array.isArray(note?.chatHistory) ? note.chatHistory : [];
+      if (history.length === 0) return null;
+      docTypeLabel = 'AI튜터_대화노트';
+      markdown = history
+        .map((m) => `${m.role === 'user' ? '### 🙋 사용자 질문' : '### ✨ AI 튜터 답변'}\n${m.text || ''}`)
+        .join('\n\n---\n\n');
+      bodyHtml = history
+        .map(
+          (m) => `
+          <div class="print-quiz-item">
+            <div style="font-size: 11px; font-weight: 800; color: ${m.role === 'user' ? '#0f766e' : '#1d4ed8'}; margin-bottom: 6px;">
+              ${m.role === 'user' ? '🙋 사용자 질문' : '✨ AI 튜터 답변'}
+            </div>
+            <div>${Markdown.render(m.text || '')}</div>
+          </div>
+        `
+        )
+        .join('');
+    } else if (EE_PANEL_META[kind]) {
+      const meta = EE_PANEL_META[kind];
+      const saved = note && note[meta.field];
+      if (!String(saved?.content || '').trim()) return null;
+      docTypeLabel =
+        kind === 'ee-rq' ? 'EE_RQ목차' : kind === 'ee-rubric' ? 'EE_루브릭첨삭' : 'EE_RRS성찰';
+      markdown = saved.content;
+      bodyHtml = Markdown.render(markdown);
+    } else {
+      return null;
+    }
+
+    if (typeof customTitle === 'string' && customTitle.trim()) {
+      title = customTitle.trim();
+    }
+
+    const fileNameBase = `${sanitizeFilenamePart(subjectName)}_${sanitizeFilenamePart(docTypeLabel)}_${yyyymmdd}`;
+    const headerInfo = { subjectName, docTypeLabel, title, unitTag, dateStr };
+
+    const printHtml = `
+      <div class="print-header">
+        <div class="print-meta-row">
+          <span class="print-subject-badge">${Markdown.escapeHtml(subjectName)} · ${Markdown.escapeHtml(docTypeLabel.replace(/_/g, ' '))}</span>
+          <span>IB StudyMate · 생성일 ${dateStr}</span>
+        </div>
+        <h1 class="print-doc-title">${Markdown.escapeHtml(title)}</h1>
+        ${unitTag ? `<div class="print-doc-sub">${Markdown.escapeHtml(unitTag)}</div>` : ''}
+      </div>
+      <div class="markdown-body">${bodyHtml}</div>
+    `;
+
+    const gdocsHtml = buildGoogleDocsRichHtml(headerInfo, bodyHtml);
+
+    return {
+      subjectName,
+      docTypeLabel,
+      title,
+      unitTag,
+      dateStr,
+      yyyymmdd,
+      fileNameBase,
+      printHtml,
+      gdocsHtml,
+      plainText: `${subjectName} - ${docTypeLabel}\n${title}\n(${dateStr})\n\n${markdown}`,
+    };
+  }
+
+  async function handleExportPdf(kind, triggerBtn) {
+    const payload = buildExportPayload(kind);
+    if (!payload) {
+      showToast('먼저 요약이나 AI 분석 결과를 생성해 주세요.', 'error');
+      return;
+    }
+
+    if (typeof global.html2pdf !== 'function') {
+      showToast('PDF 변환 라이브러리(html2pdf)를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
+      return;
+    }
+
+    const originalText = triggerBtn ? triggerBtn.textContent : '';
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.textContent = 'PDF 파일 생성 중...';
+    }
+
+    // Detached A4 container — html2pdf mounts it inside its own clean capture overlay
+    const pdfHost = document.createElement('div');
+    pdfHost.className = 'pdf-export-sheet';
+    pdfHost.innerHTML = payload.printHtml;
+
+    try {
+      const opt = {
+        margin: [10, 10, 12, 10],
+        filename: `${payload.fileNameBase}.pdf`,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          logging: false,
+        },
+        jsPDF: {
+          unit: 'mm',
+          format: 'a4',
+          orientation: 'portrait',
+        },
+        pagebreak: { mode: ['css', 'legacy'] },
+      };
+
+      await global.html2pdf().set(opt).from(pdfHost).save();
+      showToast(`${payload.fileNameBase}.pdf 파일이 다운로드되었습니다.`, 'success');
+    } catch (err) {
+      console.error('[IB StudyMate] PDF 생성 오류:', err);
+      showToast('PDF 파일 생성 중 오류가 발생했습니다. 다시 시도해 주세요.', 'error');
+    } finally {
+      if (triggerBtn) {
+        triggerBtn.disabled = false;
+        triggerBtn.textContent = originalText || 'PDF 저장';
+      }
+    }
+  }
+
+  function renderGdocsPreviewContent() {
+    const titleInput = $('input-gdocs-title');
+    const customTitle = titleInput ? titleInput.value : '';
+    const payload = buildExportPayload(pendingExportKind, customTitle);
+    if (!payload) return null;
+
+    const previewPage = $('gdocs-preview-page');
+    if (previewPage) {
+      previewPage.innerHTML = payload.gdocsHtml;
+    }
+    return payload;
+  }
+
+  function openGdocsExportModal(kind) {
+    const payload = buildExportPayload(kind);
+    if (!payload) {
+      showToast('먼저 요약이나 AI 분석 결과를 생성해 주세요.', 'error');
+      return;
+    }
+    pendingExportKind = kind;
+    $('gdocs-export-meta').textContent = `${payload.subjectName} · ${payload.docTypeLabel.replace(/_/g, ' ')} · ${payload.dateStr}`;
+
+    const titleInput = $('input-gdocs-title');
+    if (titleInput) {
+      titleInput.value = payload.title;
+    }
+    renderGdocsPreviewContent();
+    openModal('gdocs-export-modal');
+  }
+
+  async function copyRichHtmlToClipboard(htmlString, plainText) {
+    // Tier 1: Rich HTML + Plain Text via Async Clipboard API
+    if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined') {
+      try {
+        const htmlBlob = new Blob([htmlString], { type: 'text/html' });
+        const textBlob = new Blob([plainText], { type: 'text/plain' });
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob }),
+        ]);
+        return { ok: true, mode: 'rich' };
+      } catch (_) {}
+    }
+
+    // Tier 2: Hidden contentEditable selection copy (preserves rich HTML in many browsers)
+    try {
+      const host = document.createElement('div');
+      host.contentEditable = 'true';
+      host.style.position = 'fixed';
+      host.style.left = '-9999px';
+      host.style.top = '0';
+      host.innerHTML = htmlString;
+      document.body.appendChild(host);
+      const range = document.createRange();
+      range.selectNodeContents(host);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const ok = document.execCommand('copy');
+      sel.removeAllRanges();
+      host.remove();
+      if (ok) return { ok: true, mode: 'rich' };
+    } catch (_) {}
+
+    // Tier 3: Plain-text fallback via navigator.clipboard.writeText
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(plainText);
+        return { ok: true, mode: 'text' };
+      } catch (_) {}
+    }
+
+    return { ok: false, mode: 'none' };
+  }
+
+  async function handleGdocsCopyAndOpen() {
+    const titleInput = $('input-gdocs-title');
+    const payload = buildExportPayload(pendingExportKind, titleInput ? titleInput.value : '');
+    if (!payload) {
+      showToast('먼저 요약이나 AI 분석 결과를 생성해 주세요.', 'error');
+      return;
+    }
+
+    const copyResult = await copyRichHtmlToClipboard(payload.gdocsHtml, payload.plainText);
+    closeModal('gdocs-export-modal');
+
+    const docsWin = window.open('https://docs.new', '_blank', 'noopener,noreferrer');
+    const popupBlocked = !docsWin;
+
+    if (copyResult.ok && copyResult.mode === 'rich') {
+      showToast(
+        popupBlocked
+          ? '서식이 복사되었습니다! 팝업이 차단되어 docs.new가 열리지 않았다면 브라우저에서 새 Google Docs를 열어 Ctrl + V를 눌러주세요.'
+          : '서식이 클립보드에 복사되었습니다! 열린 Google Docs에서 Ctrl + V를 눌러주세요.',
+        'success'
+      );
+    } else if (copyResult.ok && copyResult.mode === 'text') {
+      showToast(
+        popupBlocked
+          ? '일반 텍스트로 복사되었습니다! 새 Google Docs를 열어 Ctrl + V를 눌러주세요.'
+          : '브라우저 보안 설정으로 일반 텍스트로 복사되었습니다. 열린 Google Docs에서 Ctrl + V를 눌러주세요.',
+        'success'
+      );
+    } else {
+      showToast(
+        popupBlocked
+          ? '팝업과 클립보드 접근이 제한되었습니다. [.doc 파일 다운로드]를 이용해 Google Drive에 올려 주세요.'
+          : '새 Google Docs 창을 열었습니다. 복사 권한이 제한된 경우 [.doc 파일 다운로드]를 이용해 주세요.'
+      );
+    }
+  }
+
+  function handleGdocsDownloadDoc() {
+    const titleInput = $('input-gdocs-title');
+    const payload = buildExportPayload(pendingExportKind, titleInput ? titleInput.value : '');
+    if (!payload) {
+      showToast('먼저 요약이나 AI 분석 결과를 생성해 주세요.', 'error');
+      return;
+    }
+
+    const wordDocHtml = [
+      '<!DOCTYPE html>',
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">',
+      '<head>',
+      '<meta charset="utf-8" />',
+      `<title>${Markdown.escapeHtml(payload.title)}</title>`,
+      '<style>@page { size: A4; margin: 20mm; } body { font-family: "Malgun Gothic", Arial, sans-serif; color: #111827; }</style>',
+      '</head>',
+      '<body>',
+      payload.gdocsHtml,
+      '</body>',
+      '</html>',
+    ].join('\n');
+
+    const blob = new Blob(['\ufeff' + wordDocHtml], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${payload.fileNameBase}.doc`;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    closeModal('gdocs-export-modal');
+    showToast(`${payload.fileNameBase}.doc 파일이 다운로드되었습니다. Google Drive에 올려 바로 열 수 있습니다.`, 'success');
+  }
+
+  // =========================================================================
+  // Study / Rest Auto-Presence Focus Timer (`visibilitychange` + `blur`/`focus`)
+  // =========================================================================
+  function formatDurationHMS(totalSec) {
+    const s = Math.max(0, Math.floor(Number(totalSec) || 0));
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    return [hrs, mins, secs].map((v) => String(v).padStart(2, '0')).join(':');
+  }
+
+  function flushStudyTimerDelta() {
+    if (!timerState.running || !timerState.lastTickAt) return;
+    const now = Date.now();
+    const elapsedSec = Math.floor((now - timerState.lastTickAt) / 1000);
+    if (elapsedSec <= 0) return;
+
+    timerState.lastTickAt += elapsedSec * 1000;
+
+    if (timerState.mode === 'studying') {
+      Storage.addStudyTimeDelta({
+        studySec: elapsedSec,
+        subjectId: state.activeSubjectId,
+      });
+    } else if (timerState.mode === 'resting') {
+      Storage.addStudyTimeDelta({
+        restSec: elapsedSec,
+      });
+    }
+  }
+
+  function computePresenceMode() {
+    const visible = document.visibilityState === 'visible';
+    return visible && timerState.windowFocused ? 'studying' : 'resting';
+  }
+
+  function syncTimerPresenceMode() {
+    if (!timerState.running) return;
+    flushStudyTimerDelta();
+    timerState.mode = computePresenceMode();
+    renderTimerUI();
+  }
+
+  function startStudyTimer() {
+    if (timerState.running) return;
+    timerState.running = true;
+    timerState.windowFocused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+    timerState.mode = computePresenceMode();
+    timerState.lastTickAt = Date.now();
+
+    if (timerState.intervalId) clearInterval(timerState.intervalId);
+    timerState.intervalId = setInterval(() => {
+      flushStudyTimerDelta();
+      renderTimerUI();
+    }, 1000);
+
+    renderTimerUI();
+    showToast('공부·휴식 자동 감지 타이머를 시작했습니다.', 'success');
+  }
+
+  function stopStudyTimer() {
+    if (!timerState.running) return;
+    flushStudyTimerDelta();
+    timerState.running = false;
+    timerState.mode = 'idle';
+    timerState.lastTickAt = 0;
+    if (timerState.intervalId) {
+      clearInterval(timerState.intervalId);
+      timerState.intervalId = null;
+    }
+    renderTimerUI();
+    showToast('타이머를 종료했습니다. 오늘 기록이 자동 저장되었습니다.');
+  }
+
+  function closeTimerPopover() {
+    const pop = $('timer-popover');
+    const btn = $('btn-timer-stats');
+    if (pop) pop.classList.add('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function renderTimerUI() {
+    const toggleBtn = $('btn-timer-toggle');
+    const toggleIcon = $('timer-toggle-icon');
+    const toggleText = $('timer-toggle-text');
+    const stateBadge = $('timer-state-badge');
+    const liveDisplay = $('timer-live-display');
+    if (!toggleBtn) return;
+
+    const today = Storage.getTodayStudyTime();
+
+    toggleBtn.classList.toggle('running', timerState.running);
+    if (toggleIcon) toggleIcon.textContent = timerState.running ? '■' : '▶';
+    if (toggleText) toggleText.textContent = timerState.running ? '타이머 종료' : '타이머 시작';
+
+    if (stateBadge) {
+      if (!timerState.running) {
+        stateBadge.className = 'timer-state-badge idle';
+        stateBadge.textContent = '대기';
+      } else if (timerState.mode === 'studying') {
+        stateBadge.className = 'timer-state-badge studying';
+        stateBadge.textContent = '공부 중';
+      } else {
+        stateBadge.className = 'timer-state-badge resting';
+        stateBadge.textContent = '휴식/이탈 중';
+      }
+    }
+
+    if (liveDisplay) {
+      liveDisplay.textContent = `공부: ${formatDurationHMS(today.studySec)} | 휴식: ${formatDurationHMS(today.restSec)}`;
+    }
+
+    const pop = $('timer-popover');
+    if (pop && !pop.classList.contains('hidden')) {
+      renderTimerPopover(today);
+    }
+  }
+
+  function renderTimerPopover(todayData) {
+    const today = todayData || Storage.getTodayStudyTime();
+    const store = Storage.getStudyTimeStore();
+    const allDates = Object.keys(store.byDate || {}).sort().reverse();
+
+    let totalStudy = today.studySec;
+    let totalRest = today.restSec;
+    let subjectMap = Object.assign({}, today.bySubject);
+
+    if (timerState.reportScope === 'all') {
+      totalStudy = 0;
+      totalRest = 0;
+      subjectMap = {};
+      for (const dk of allDates) {
+        const entry = store.byDate[dk];
+        if (!entry) continue;
+        totalStudy += Number(entry.studySec || 0);
+        totalRest += Number(entry.restSec || 0);
+        const bySubj = entry.bySubject || {};
+        for (const [sid, sec] of Object.entries(bySubj)) {
+          subjectMap[sid] = (subjectMap[sid] || 0) + Number(sec || 0);
+        }
+      }
+    }
+
+    const totalAll = totalStudy + totalRest;
+    const focusPct = totalAll > 0 ? (totalStudy / totalAll) * 100 : 0;
+    const focusLevel = focusPct >= 80 ? 'ok' : focusPct >= 60 ? 'low' : 'warn';
+
+    $('timer-pop-date').textContent =
+      timerState.reportScope === 'all'
+        ? `전체 누적 (${allDates.length}일 기록)`
+        : `오늘 (${today.dateKey})`;
+
+    const focusBadge = $('timer-focus-rate-badge');
+    focusBadge.className = `quota-status-badge ${totalAll > 0 ? focusLevel : 'ok'}`;
+    focusBadge.textContent = `집중률 ${Math.round(focusPct)}%`;
+
+    $('timer-stat-study').textContent = formatDurationHMS(totalStudy);
+    $('timer-stat-rest').textContent = formatDurationHMS(totalRest);
+    $('timer-focus-pct-text').textContent = `${focusPct.toFixed(1)}%`;
+
+    const fill = $('timer-focus-fill');
+    fill.className = `quota-bar-fill ${totalAll > 0 ? focusLevel : 'ok'}`;
+    fill.style.width = `${focusPct}%`;
+
+    document.querySelectorAll('#timer-popover [data-timer-scope]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.timerScope === timerState.reportScope);
+    });
+
+    const barsEl = $('timer-subject-bars');
+    const entries = Object.entries(subjectMap)
+      .filter(([, sec]) => sec > 0)
+      .sort((a, b) => b[1] - a[1]);
+
+    if (entries.length === 0) {
+      barsEl.innerHTML = `<div class="form-hint" style="text-align: center; padding: 8px 0;">아직 과목별 공부 시간 기록이 없습니다. [▶ 타이머 시작]을 눌러 측정을 시작하세요.</div>`;
+    } else {
+      barsEl.innerHTML = entries
+        .map(([sid, sec]) => {
+          const subj = state.subjects.find((s) => s.id === sid);
+          const name = subj ? formatSubjectDisplay(subj) : sid;
+          const color = subj ? getSubjectBgHex(subj) : '#059669';
+          const pct = totalStudy > 0 ? (sec / totalStudy) * 100 : 0;
+          return `
+            <div class="timer-subj-row">
+              <div class="timer-subj-top">
+                <span class="timer-subj-name">
+                  <span class="subject-dot" style="background: ${color};"></span>
+                  <span>${Markdown.escapeHtml(name)}</span>
+                </span>
+                <span class="timer-subj-val">${formatDurationHMS(sec)} (${pct.toFixed(0)}%)</span>
+              </div>
+              <div class="storage-progress-track" style="height: 6px;">
+                <div style="height: 100%; width: ${pct}%; background: ${color}; border-radius: var(--radius-full);"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    const datesEl = $('timer-recent-dates');
+    if (allDates.length === 0) {
+      datesEl.innerHTML = '';
+    } else {
+      const recentHtml = allDates
+        .slice(0, 5)
+        .map((dk) => {
+          const e = store.byDate[dk];
+          const s = Number(e?.studySec || 0);
+          const r = Number(e?.restSec || 0);
+          const p = s + r > 0 ? Math.round((s / (s + r)) * 100) : 0;
+          return `<div class="timer-date-row"><span>${dk}</span><span>공부 ${formatDurationHMS(s)} · 휴식 ${formatDurationHMS(r)} (${p}%)</span></div>`;
+        })
+        .join('');
+      datesEl.innerHTML = `<div style="font-weight: 700; color: var(--text-secondary); margin-bottom: 2px;">날짜별 기록</div>${recentHtml}`;
+    }
+  }
+
+  function bindEvents() {
+    // Unified Subject Settings Dropdown (Switch · Edit · Delete · Add)
+    const btnSubjectSwitcher = $('btn-subject-switcher');
+    const subjectSwitcherMenu = $('subject-switcher-menu');
+    if (btnSubjectSwitcher && subjectSwitcherMenu) {
+      btnSubjectSwitcher.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleSubjectSwitcher();
+      });
+
+      subjectSwitcherMenu.addEventListener('click', (e) => {
+        const editBtn = e.target.closest('[data-switch-edit-subject]');
+        if (editBtn) {
+          e.stopPropagation();
+          const targetId = editBtn.dataset.switchEditSubject;
+          toggleSubjectSwitcher(false);
+          openModal('subject-modal');
+          startEditSubject(targetId);
+          return;
+        }
+        const delBtn = e.target.closest('[data-switch-delete-subject]');
+        if (delBtn) {
+          e.stopPropagation();
+          const targetId = delBtn.dataset.switchDeleteSubject;
+          toggleSubjectSwitcher(false);
+          requestDeleteSubject(targetId);
+          return;
+        }
+        const subjBtn = e.target.closest('[data-switch-subject-id]');
+        if (subjBtn) {
+          const targetId = subjBtn.dataset.switchSubjectId;
+          toggleSubjectSwitcher(false);
+          if (targetId && targetId !== state.activeSubjectId) {
+            selectSubject(targetId);
+          }
+          return;
+        }
+        const addBtn = e.target.closest('[data-switch-add-subject]');
+        if (addBtn) {
+          toggleSubjectSwitcher(false);
+          openSubjectManagerModal();
+          setTimeout(() => {
+            const nameInput = $('input-subject-name');
+            if (nameInput) nameInput.focus();
+          }, 60);
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        if (subjectSwitcherMenu.classList.contains('hidden')) return;
+        if (!subjectSwitcherMenu.contains(e.target) && !btnSubjectSwitcher.contains(e.target)) {
+          toggleSubjectSwitcher(false);
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !subjectSwitcherMenu.classList.contains('hidden')) {
+          toggleSubjectSwitcher(false);
+          btnSubjectSwitcher.focus();
+        }
+      });
+    }
+    $('subject-form').addEventListener('submit', handleSubjectFormSubmit);
+    $('btn-cancel-edit-subject').addEventListener('click', resetSubjectForm);
+
+    const presetChipsEl = $('subject-preset-chips');
+    if (presetChipsEl) {
+      presetChipsEl.addEventListener('click', (e) => {
+        const gradeBtn = e.target.closest('[data-preset-grade]');
+        if (gradeBtn) {
+          activePresetGradeFilter = gradeBtn.dataset.presetGrade || 'all';
+          renderSubjectPresetChips($('input-subject-name').value.trim(), false);
+          return;
+        }
+        const presetBtn = e.target.closest('[data-preset-name]');
+        if (presetBtn) {
+          const pName = presetBtn.dataset.presetName;
+          const pCat = presetBtn.dataset.presetCat || 'auto';
+          const pBg = presetBtn.dataset.presetBg || '#059669';
+          const pLevel = presetBtn.dataset.presetLevel || '';
+          $('input-subject-name').value = pName;
+          $('select-subject-category').value = pCat;
+          if (pLevel && $('select-subject-level')) {
+            $('select-subject-level').value = pLevel;
+          }
+          state.selectedSubjectBg = pBg;
+          renderSubjectPresetChips(pName, false);
+          renderColorSwatches();
+          return;
+        }
+        const customBtn = e.target.closest('[data-preset-custom]');
+        if (customBtn) {
+          const nameInput = $('input-subject-name');
+          if (!state.editingSubjectId) {
+            nameInput.value = '';
+            $('select-subject-category').value = 'auto';
+          }
+          renderSubjectPresetChips('', true);
+          nameInput.focus();
+        }
+      });
+    }
+
+    $('input-subject-color-picker').addEventListener('input', (e) => {
+      state.selectedSubjectBg = e.target.value;
+      renderColorSwatches();
+    });
+
+    $('input-subject-name').addEventListener('input', updateSubjectColorPreview);
+    $('select-subject-level').addEventListener('change', updateSubjectColorPreview);
+
+    ['subject-pastel-swatches', 'subject-vivid-swatches'].forEach((id) => {
+      $(id).addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-bg-hex]');
+        if (btn) {
+          state.selectedSubjectBg = btn.dataset.bgHex;
+          renderColorSwatches();
+        }
+      });
+    });
+
+    $('subject-manager-list').addEventListener('click', (e) => {
+      const upBtn = e.target.closest('[data-move-subject-up]');
+      if (upBtn) {
+        moveSubjectOrder(upBtn.dataset.moveSubjectUp, -1);
+        return;
+      }
+      const downBtn = e.target.closest('[data-move-subject-down]');
+      if (downBtn) {
+        moveSubjectOrder(downBtn.dataset.moveSubjectDown, 1);
+        return;
+      }
+      const editBtn = e.target.closest('[data-edit-subject]');
+      if (editBtn) {
+        startEditSubject(editBtn.dataset.editSubject);
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-subject]');
+      if (delBtn) {
+        requestDeleteSubject(delBtn.dataset.deleteSubject);
+      }
+    });
+
+    // Mobile drawer & pane switcher
+    $('btn-mobile-menu').addEventListener('click', openMobileSidebar);
+    $('sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+    document.querySelectorAll('.pane-switch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setMobilePane(btn.dataset.mobileTarget));
+    });
+
+    // Theme toggle
+    $('btn-toggle-theme').addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme');
+      applyTheme(current === 'dark' ? 'light' : 'dark');
+    });
+
+    // New Note & Delete Note
+    $('btn-new-note').addEventListener('click', createNewNote);
+    $('btn-empty-new-note').addEventListener('click', () => {
+      if (!getActiveSubject()) {
+        openSubjectManagerModal();
+      } else {
+        createNewNote();
+      }
+    });
+    $('btn-delete-note').addEventListener('click', requestDeleteActiveNote);
+
+    // Search notes
+    $('note-search-input').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderSidebar();
+    });
+
+    // Select note (delegated)
+    $('note-list').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-note-id]');
+      if (card) selectNote(card.dataset.noteId);
+    });
+
+    // Note title / unitTag / content live auto-save + automatic Note Type recommendation
+    function maybeAutoDetectNoteType(note) {
+      if (!note || note.noteTypeManual || isActiveSubjectEE()) return;
+      const detected = Gemini.detectNoteType(note.title, note.unitTag, note.content);
+      if (detected !== note.noteType) {
+        note.noteType = detected;
+        renderNoteTypeChips(note);
+        renderStrategyBanner();
+      }
+    }
+
+    $('note-title-input').addEventListener('input', (e) => {
+      const note = getActiveNote();
+      if (!note) return;
+      note.title = e.target.value;
+      maybeAutoDetectNoteType(note);
+      persistNote(note, false);
+    });
+
+    $('note-unit-input').addEventListener('input', (e) => {
+      const note = getActiveNote();
+      if (!note) return;
+      note.unitTag = e.target.value;
+      maybeAutoDetectNoteType(note);
+      persistNote(note, false);
+    });
+
+    $('note-content-input').addEventListener('input', (e) => {
+      const note = getActiveNote();
+      if (!note) return;
+      note.content = e.target.value;
+      updateContextPill();
+      renderEEWordCount(note);
+      maybeAutoDetectNoteType(note);
+      persistNote(note, false);
+    });
+
+    // Manual Note Type selection chips
+    $('note-type-chips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-note-type]');
+      if (!btn) return;
+      const note = getActiveNote();
+      if (!note) return;
+      note.noteType = btn.dataset.noteType;
+      note.noteTypeManual = true;
+      renderNoteTypeChips(note);
+      renderStrategyBanner();
+      persistNote(note, true);
+    });
+
+    // Dynamic IB Evaluation Strategy action buttons
+    $('ib-strategy-actions').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-strategy-action]');
+      if (!btn) return;
+      handleRunStrategyAction(btn.dataset.strategyAction);
+    });
+
+    // Editor / Preview toggle
+    $('btn-mode-edit').addEventListener('click', () => {
+      state.editorMode = 'edit';
+      renderEditorMode(getActiveNote());
+    });
+    $('btn-mode-preview').addEventListener('click', () => {
+      state.editorMode = 'preview';
+      renderEditorMode(getActiveNote());
+    });
+
+    // File Upload Dropzone
+    const dropzone = $('upload-dropzone');
+    const fileInput = $('file-input');
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+    fileInput.addEventListener('change', (e) => {
+      handleFilesUpload(e.target.files);
+      fileInput.value = '';
+    });
+
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      handleFilesUpload(e.dataTransfer.files);
+    });
+
+    // Clipboard image paste support (Ctrl+V)
+    document.addEventListener('paste', (e) => {
+      const note = getActiveNote();
+      if (!note) return;
+      if ($('settings-modal').classList.contains('open') || $('subject-modal').classList.contains('open')) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      const pastedFiles = [];
+      for (const item of items) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) pastedFiles.push(f);
+        }
+      }
+      if (pastedFiles.length > 0) {
+        e.preventDefault();
+        handleFilesUpload(pastedFiles);
+      }
+    });
+
+    // Attachments grid clicks
+    $('attachments-grid').addEventListener('click', async (e) => {
+      const removeBtn = e.target.closest('[data-remove-file]');
+      if (removeBtn) {
+        e.stopPropagation();
+        const fileId = removeBtn.dataset.removeFile;
+        const note = getActiveNote();
+        if (!note) return;
+        note.attachments = (note.attachments || []).filter((f) => f.id !== fileId);
+        renderAttachments(note);
+        updateContextPill();
+        await persistNote(note, true);
+        showToast('첨부 파일이 삭제되었습니다.');
+        return;
+      }
+
+      const card = e.target.closest('[data-preview-file]');
+      if (card) {
+        openAttachmentPreview(card.dataset.previewFile);
+      }
+    });
+
+    // AI Feature Tabs (delegated so dynamic Exam <-> EE tab switching works seamlessly)
+    $('ai-feature-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ai-tab]');
+      if (!btn) return;
+      state.activeAiTab = btn.dataset.aiTab;
+      renderAiPanel();
+    });
+
+    // Delegated AI Panel Interactions
+    const aiPanel = $('ai-panel-content');
+
+    aiPanel.addEventListener('click', async (e) => {
+      const note = getActiveNote();
+      if (!note) return;
+
+      const exportPdfBtn = e.target.closest('[data-export-pdf]');
+      if (exportPdfBtn) {
+        handleExportPdf(exportPdfBtn.dataset.exportPdf, exportPdfBtn);
+        return;
+      }
+
+      const exportGdocsBtn = e.target.closest('[data-export-gdocs]');
+      if (exportGdocsBtn) {
+        openGdocsExportModal(exportGdocsBtn.dataset.exportGdocs);
+        return;
+      }
+
+      const runEeBtn = e.target.closest('[data-run-ee]');
+      if (runEeBtn) {
+        handleGenerateEE(runEeBtn.dataset.runEe);
+        return;
+      }
+
+      const copyEeBtn = e.target.closest('[data-copy-ee]');
+      if (copyEeBtn) {
+        const meta = EE_PANEL_META[copyEeBtn.dataset.copyEe];
+        const savedDoc = meta && note[meta.field];
+        if (savedDoc && savedDoc.content) {
+          try {
+            await navigator.clipboard.writeText(savedDoc.content);
+            showToast('EE 결과가 클립보드에 복사되었습니다.', 'success');
+          } catch (_) {
+            showToast('클립보드 복사에 실패했습니다.', 'error');
+          }
+        }
+        return;
+      }
+
+      if (e.target.closest('#btn-generate-summary')) {
+        handleGenerateSummary();
+        return;
+      }
+
+      if (e.target.closest('#btn-copy-summary')) {
+        if (note.summary && note.summary.content) {
+          try {
+            await navigator.clipboard.writeText(note.summary.content);
+            showToast('요약 내용이 클립보드에 복사되었습니다.', 'success');
+          } catch (_) {
+            showToast('클립보드 복사에 실패했습니다.', 'error');
+          }
+        }
+        return;
+      }
+
+      if (e.target.closest('#btn-generate-quiz') || e.target.closest('#btn-generate-quiz-bottom')) {
+        handleGenerateQuiz();
+        return;
+      }
+
+      const optBtn = e.target.closest('[data-quiz-opt]');
+      if (optBtn && note.quiz && !note.quiz.graded) {
+        const qId = Number(optBtn.dataset.quizQ);
+        const oIdx = Number(optBtn.dataset.quizOpt);
+        note.quiz.userAnswers = note.quiz.userAnswers || {};
+        note.quiz.userAnswers[qId] = oIdx;
+        await persistNote(note, false);
+        renderAiPanel();
+        return;
+      }
+
+      // Weakness Clinic interactions
+      const sortBtn = e.target.closest('[data-weakness-sort]');
+      if (sortBtn) {
+        state.weaknessSort = sortBtn.dataset.weaknessSort;
+        renderAiPanel();
+        return;
+      }
+
+      if (e.target.closest('#btn-weakness-summary')) {
+        handleGenerateWeaknessSummary();
+        return;
+      }
+
+      if (e.target.closest('#btn-weakness-quiz')) {
+        handleGenerateWeaknessQuiz();
+        return;
+      }
+
+      if (e.target.closest('#btn-copy-weakness-summary')) {
+        const saved = Storage.getWeaknessSummary(state.activeSubjectId);
+        if (saved && saved.content) {
+          try {
+            await navigator.clipboard.writeText(saved.content);
+            showToast('약점 요약이 클립보드에 복사되었습니다.', 'success');
+          } catch (_) {
+            showToast('클립보드 복사에 실패했습니다.', 'error');
+          }
+        }
+        return;
+      }
+
+      const resolveBtn = e.target.closest('[data-resolve-weakness]');
+      if (resolveBtn) {
+        Storage.removeWeakness(state.activeSubjectId, resolveBtn.dataset.resolveWeakness);
+        renderAiPanel();
+        showToast('해당 약점 항목을 복습 완료 처리했습니다.', 'success');
+        return;
+      }
+
+      if (e.target.closest('#btn-weakness-clear')) {
+        openConfirmModal('오답 기록 비우기', '현재 과목에 누적된 오답 기록과 약점 요약을 모두 초기화할까요?', () => {
+          Storage.clearWeaknesses(state.activeSubjectId);
+          Storage.saveWeaknessSummary(state.activeSubjectId, null);
+          renderAiPanel();
+          showToast('오답 기록이 초기화되었습니다.');
+        });
+        return;
+      }
+
+      if (e.target.closest('#btn-grade-quiz') && note.quiz) {
+        note.quiz.graded = true;
+        const wrongQs = (note.quiz.questions || []).filter((q) => !isQuestionCorrect(note.quiz, q));
+        if (wrongQs.length > 0 && state.activeSubjectId) {
+          Storage.recordWeaknesses(state.activeSubjectId, note, wrongQs);
+          showToast(`오답 ${wrongQs.length}개가 [약점 복습] 클리닉에 자동 누적되었습니다.`, 'success');
+        }
+        await persistNote(note, true);
+        renderAiPanel();
+        return;
+      }
+
+      if ((e.target.closest('#btn-retry-quiz') || e.target.closest('#btn-retry-quiz-bottom')) && note.quiz) {
+        note.quiz.userAnswers = {};
+        note.quiz.overrides = {};
+        note.quiz.graded = false;
+        await persistNote(note, true);
+        renderAiPanel();
+        return;
+      }
+
+      const overrideBtn = e.target.closest('[data-quiz-override]');
+      if (overrideBtn && note.quiz && note.quiz.graded) {
+        const qId = Number(overrideBtn.dataset.quizOverride);
+        const q = note.quiz.questions.find((item) => item.id === qId);
+        if (q) {
+          const currentlyCorrect = isQuestionCorrect(note.quiz, q);
+          note.quiz.overrides = note.quiz.overrides || {};
+          note.quiz.overrides[qId] = !currentlyCorrect;
+          await persistNote(note, true);
+          renderAiPanel();
+        }
+        return;
+      }
+
+      const chip = e.target.closest('[data-chat-suggest]');
+      if (chip) {
+        handleSendChat(chip.dataset.chatSuggest);
+        return;
+      }
+
+      if (e.target.closest('#btn-send-chat')) {
+        handleSendChat();
+        return;
+      }
+
+      if (e.target.closest('#btn-clear-chat')) {
+        openConfirmModal('채팅 기록 초기화', '현재 노트의 1:1 IB 튜터 대화 기록을 모두 지울까요?', async () => {
+          note.chatHistory = [];
+          await persistNote(note, true);
+          renderAiPanel();
+          showToast('대화 기록이 초기화되었습니다.');
+        });
+      }
+    });
+
+    aiPanel.addEventListener('change', (e) => {
+      if (e.target.id === 'quiz-mode-select') {
+        state.quizMode = e.target.value;
+      }
+    });
+
+    aiPanel.addEventListener('input', (e) => {
+      const shortInput = e.target.closest('[data-quiz-short]');
+      if (shortInput) {
+        const note = getActiveNote();
+        if (note && note.quiz && !note.quiz.graded) {
+          const qId = Number(shortInput.dataset.quizShort);
+          note.quiz.userAnswers = note.quiz.userAnswers || {};
+          note.quiz.userAnswers[qId] = shortInput.value;
+          persistNote(note, false);
+        }
+      }
+    });
+
+    aiPanel.addEventListener('keydown', (e) => {
+      if (e.target.id === 'chat-input' && e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        handleSendChat();
+      }
+    });
+
+    // Unified Settings Modal Controls
+    $('btn-open-settings').addEventListener('click', () => openSettingsModal('theme'));
+
+    $('settings-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-settings-tab]');
+      if (btn) switchSettingsTab(btn.dataset.settingsTab);
+    });
+
+    $('input-app-theme-color').addEventListener('input', (e) => {
+      state.pendingAppThemeColor = e.target.value;
+      renderAppThemePresets();
+      applyFixedAppThemeColor(state.pendingAppThemeColor);
+    });
+
+    $('app-theme-presets').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-app-theme-hex]');
+      if (!btn) return;
+      state.pendingAppThemeColor = btn.dataset.appThemeHex;
+      renderAppThemePresets();
+      applyFixedAppThemeColor(state.pendingAppThemeColor);
+    });
+
+    $('btn-save-theme-color').addEventListener('click', () => {
+      Storage.setUiThemeColor(state.pendingAppThemeColor);
+      applyFixedAppThemeColor(state.pendingAppThemeColor);
+      showToast(`앱 기본 UI 테마 색상(${state.pendingAppThemeColor.toUpperCase()})이 저장되었습니다.`, 'success');
+    });
+
+    $('btn-reset-theme-color').addEventListener('click', () => {
+      const defColor = Storage.getDefaultUiThemeColor();
+      state.pendingAppThemeColor = defColor;
+      Storage.setUiThemeColor(defColor);
+      renderAppThemePresets();
+      applyFixedAppThemeColor(defColor);
+      showToast('앱 UI 테마 색상이 기본값(포레스트 그린)으로 초기화되었습니다.');
+    });
+
+    // Automatically fetch available Gemini models when user enters/pastes API key
+    $('input-api-key').addEventListener('input', (e) => {
+      const val = e.target.value.trim();
+      clearTimeout(modelFetchDebounceTimer);
+      if (val.length >= 30) {
+        modelFetchDebounceTimer = setTimeout(() => {
+          refreshAvailableModels(val, { autoSaveDefault: true });
+        }, 500);
+      }
+    });
+
+    $('input-api-key').addEventListener('change', (e) => {
+      const val = e.target.value.trim();
+      clearTimeout(modelFetchDebounceTimer);
+      if (val.length >= 20) {
+        refreshAvailableModels(val, { autoSaveDefault: true });
+      }
+    });
+
+    $('btn-refresh-models').addEventListener('click', () => {
+      refreshAvailableModels($('input-api-key').value, { autoSaveDefault: true });
+    });
+
+    $('btn-toggle-key-visibility').addEventListener('click', () => {
+      const inp = $('input-api-key');
+      const isPass = inp.type === 'password';
+      inp.type = isPass ? 'text' : 'password';
+      $('btn-toggle-key-visibility').textContent = isPass ? '숨기기' : '보기';
+    });
+
+    $('select-model').addEventListener('change', (e) => {
+      $('input-custom-model').classList.toggle('hidden', e.target.value !== 'custom');
+    });
+
+    $('btn-save-settings').addEventListener('click', async () => {
+      const prevKey = Storage.getApiKey();
+      const newKey = $('input-api-key').value.trim();
+      Storage.setApiKey(newKey);
+
+      Storage.setUiThemeColor(state.pendingAppThemeColor);
+      applyFixedAppThemeColor(state.pendingAppThemeColor);
+
+      const fbInput = $('input-firebase-url');
+      if (fbInput) Storage.setFirebaseUrl(fbInput.value);
+      const nickInput = $('input-chat-nickname');
+      if (nickInput) Storage.setChatNickname(nickInput.value);
+
+      if (newKey) {
+        Storage.setOnboardingDismissed(true);
+      }
+
+      // If user just entered a brand-new key and clicked Save immediately, sync working models first
+      if (newKey && newKey !== prevKey) {
+        const result = await refreshAvailableModels(newKey, { autoSaveDefault: true });
+        if (result && result.selectedModel) {
+          Storage.setModel(result.selectedModel);
+        } else {
+          Storage.setModel(getSelectedModalModel());
+        }
+      } else {
+        Storage.setModel(getSelectedModalModel());
+      }
+
+      updateApiStatusUI();
+      closeModal('settings-modal');
+      showToast(`설정이 저장되었습니다. (사용 모델: ${Storage.getModel()})`, 'success');
+    });
+
+    $('btn-clear-api').addEventListener('click', () => {
+      $('input-api-key').value = '';
+      Storage.setApiKey('');
+      Storage.setCachedModels(null);
+      populateModelDropdown(FALLBACK_MODELS, Storage.getModel());
+      $('model-fetch-status').textContent = 'API 키를 입력하면 사용 가능한 모델 목록을 자동으로 불러옵니다.';
+      updateApiStatusUI();
+      const alertBox = $('api-test-alert');
+      alertBox.className = 'alert-box';
+      alertBox.textContent = '브라우저에 저장된 API Key가 삭제되었습니다.';
+    });
+
+    $('btn-test-api').addEventListener('click', async () => {
+      const key = $('input-api-key').value.trim();
+      const model = getSelectedModalModel();
+      const alertBox = $('api-test-alert');
+
+      if (!key) {
+        alertBox.className = 'alert-box error';
+        alertBox.textContent = '먼저 API Key를 입력해 주세요.';
+        return;
+      }
+
+      alertBox.className = 'alert-box';
+      alertBox.textContent = `Gemini (${model}) 연결을 확인하는 중...`;
+
+      try {
+        await Gemini.testConnection(key, model);
+        alertBox.className = 'alert-box success';
+        alertBox.textContent = `연결 성공! (${model}) — [설정 저장]을 눌러 적용하세요.`;
+      } catch (err) {
+        alertBox.className = 'alert-box error';
+        alertBox.textContent = err.message || 'API 연결에 실패했습니다.';
+      }
+    });
+
+    // Scoped Backup Export / Import / Clear Storage / Restore Samples
+    $('btn-export-data').addEventListener('click', async () => {
+      const scope = $('select-backup-scope').value || 'all';
+      try {
+        const data = await Storage.exportAllData(scope);
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const scopeTag =
+          scope === 'all'
+            ? 'all'
+            : (state.subjects.find((s) => s.id === scope)?.name || scope).replace(/[^a-zA-Z0-9가-힣_-]+/g, '-');
+        a.download = `studymate-ib-backup-${scopeTag}-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(
+          `JSON 백업 다운로드 완료 (노트 ${data.notes.length}개 · ${formatBytes(blob.size)})`,
+          'success'
+        );
+      } catch (err) {
+        console.error(err);
+        showToast('백업 내보내기에 실패했습니다.', 'error');
+      }
+    });
+
+    $('btn-import-data').addEventListener('click', () => $('import-file-input').click());
+    $('import-file-input').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!parsed || !Array.isArray(parsed.notes)) {
+          throw new Error('올바른 StudyMate IB 백업 파일이 아닙니다.');
+        }
+        // Merge imported subjects safely without deleting unrelated existing subjects
+        if (Array.isArray(parsed.subjects) && parsed.subjects.length > 0) {
+          for (const impSubj of parsed.subjects) {
+            if (!impSubj || !impSubj.id) continue;
+            const existingIdx = state.subjects.findIndex((s) => s.id === impSubj.id);
+            if (existingIdx >= 0) {
+              state.subjects[existingIdx] = impSubj;
+            } else {
+              state.subjects.push(impSubj);
+            }
+          }
+          Storage.saveSubjects(state.subjects);
+        }
+        // Merge imported weaknesses & score records if present in backup v3
+        if (parsed.weaknesses && typeof parsed.weaknesses === 'object') {
+          const curW = Storage.getAllWeaknessesMap();
+          Object.assign(curW, parsed.weaknesses);
+          Storage.saveAllWeaknessesMap(curW);
+        }
+        if (parsed.scoreRecords && typeof parsed.scoreRecords === 'object') {
+          const curS = Storage.getAllScoreRecordsMap();
+          Object.assign(curS, parsed.scoreRecords);
+          Storage.saveAllScoreRecordsMap(curS);
+        }
+        await Storage.bulkImportNotes(parsed.notes);
+        state.notes = await Storage.getAllNotes();
+        if (!state.subjects.some((s) => s.id === state.activeSubjectId)) {
+          state.activeSubjectId = state.subjects[0]?.id || null;
+        }
+        const notes = getSubjectNotes(state.activeSubjectId);
+        state.activeNoteId = notes[0]?.id || null;
+        renderSubjectTabs();
+        renderSidebar();
+        renderWorkspace();
+        await renderStorageMonitor();
+        showToast(`${parsed.notes.length}개의 노트를 성공적으로 복원했습니다.`, 'success');
+      } catch (err) {
+        showToast(err.message || '백업 파일 불러오기에 실패했습니다.', 'error');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    $('btn-clear-scope-data').addEventListener('click', () => {
+      const scope = $('select-backup-scope').value || 'all';
+      if (scope === 'all') {
+        openConfirmModal(
+          '전체 학습 노트 비우기',
+          `모든 IB 과목의 학습 노트 ${state.notes.length}개와 첨부 파일을 삭제해 브라우저 저장 공간을 비울까요? (삭제 전 JSON 백업을 권장합니다.)`,
+          async () => {
+            await Storage.clearAllNotes();
+            state.notes = [];
+            state.activeNoteId = null;
+            renderSubjectTabs();
+            renderSidebar();
+            renderWorkspace();
+            await renderStorageMonitor();
+            showToast('전체 학습 노트를 비워 저장 공간을 확보했습니다.');
+          }
+        );
+      } else {
+        const subj = state.subjects.find((s) => s.id === scope);
+        const count = state.notes.filter((n) => n.subject === scope).length;
+        if (count === 0) {
+          showToast('선택한 과목에 비울 노트가 없습니다.');
+          return;
+        }
+        openConfirmModal(
+          '선택 과목 자료 비우기',
+          `"${formatSubjectDisplay(subj)}" 과목의 노트 ${count}개와 첨부 파일을 모두 비울까요? (과목 탭은 유지됩니다. 필요 시 먼저 백업해 주세요.)`,
+          async () => {
+            await Storage.deleteNotesBySubject(scope);
+            state.notes = state.notes.filter((n) => n.subject !== scope);
+            if (state.activeSubjectId === scope) {
+              state.activeNoteId = null;
+            }
+            renderSubjectTabs();
+            renderSidebar();
+            renderWorkspace();
+            await renderStorageMonitor();
+            showToast(`"${formatSubjectDisplay(subj)}" 자료를 비워 용량을 확보했습니다.`);
+          }
+        );
+      }
+    });
+
+    $('btn-restore-samples').addEventListener('click', async () => {
+      const defaults = Storage.getDefaultSubjects();
+      for (const defSubj of defaults) {
+        if (!state.subjects.some((s) => s.id === defSubj.id)) {
+          state.subjects.push(defSubj);
+        }
+      }
+      Storage.saveSubjects(state.subjects);
+      const samples = SampleData.createSampleNotes();
+      await Storage.bulkImportNotes(samples);
+      state.notes = await Storage.getAllNotes();
+      selectSubject(defaults[0].id);
+      await renderStorageMonitor();
+      showToast('IB 기본 과목 및 샘플 노트가 복원되었습니다.', 'success');
+    });
+
+    // Modal close buttons & backdrop click
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+    });
+
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeModal(backdrop.id);
+      });
+    });
+
+    $('btn-confirm-ok').addEventListener('click', async () => {
+      const cb = state.confirmCallback;
+      state.confirmCallback = null;
+      closeModal('confirm-modal');
+      if (typeof cb === 'function') await cb();
+    });
+
+    // PWA Install events (`beforeinstallprompt` & `appinstalled`)
+    global.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      updatePwaInstallUI();
+    });
+
+    global.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      updatePwaInstallUI();
+      showToast('IB StudyMate가 기기에 앱으로 설치되었습니다!', 'success');
+    });
+
+    const headerInstallBtn = $('btn-install-pwa-header');
+    const modalInstallBtn = $('btn-install-pwa');
+    if (headerInstallBtn) headerInstallBtn.addEventListener('click', triggerPwaInstall);
+    if (modalInstallBtn) modalInstallBtn.addEventListener('click', triggerPwaInstall);
+    updatePwaInstallUI();
+
+    // AI Quota Status Widget popover toggle & manual reset
+    $('btn-quota-widget').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const pop = $('quota-popover');
+      const willOpen = pop.classList.contains('hidden');
+      pop.classList.toggle('hidden', !willOpen);
+      $('btn-quota-widget').setAttribute('aria-expanded', String(willOpen));
+      renderQuotaWidget();
+    });
+
+    $('btn-reset-quota').addEventListener('click', () => {
+      Storage.resetQuotaData();
+      renderQuotaWidget();
+      showToast('오늘 AI 사용량 카운트가 0으로 초기화되었습니다.', 'success');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.quota-widget-wrap')) {
+        closeQuotaPopover();
+      }
+    });
+
+    global.addEventListener('studymate:quota-updated', renderQuotaWidget);
+
+    // Study / Rest Auto-Presence Timer Controls
+    $('btn-timer-toggle').addEventListener('click', () => {
+      if (timerState.running) stopStudyTimer();
+      else startStudyTimer();
+    });
+
+    $('btn-timer-stats').addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeQuotaPopover();
+      const pop = $('timer-popover');
+      const willOpen = pop.classList.contains('hidden');
+      pop.classList.toggle('hidden', !willOpen);
+      $('btn-timer-stats').setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) {
+        if (timerState.running) flushStudyTimerDelta();
+        renderTimerUI();
+      }
+    });
+
+    $('timer-popover').addEventListener('click', (e) => {
+      const scopeBtn = e.target.closest('[data-timer-scope]');
+      if (scopeBtn) {
+        timerState.reportScope = scopeBtn.dataset.timerScope;
+        renderTimerPopover();
+      }
+    });
+
+    $('btn-reset-timer-today').addEventListener('click', () => {
+      Storage.resetStudyTime('today');
+      if (timerState.running) timerState.lastTickAt = Date.now();
+      renderTimerUI();
+      showToast('오늘 공부·휴식 시간 기록이 초기화되었습니다.');
+    });
+
+    $('btn-reset-timer-all').addEventListener('click', () => {
+      openConfirmModal('전체 공부 시간 기록 초기화', '모든 날짜의 공부·휴식 시간 통계를 초기화할까요?', () => {
+        Storage.resetStudyTime('all');
+        if (timerState.running) timerState.lastTickAt = Date.now();
+        renderTimerUI();
+        showToast('전체 공부 시간 기록이 초기화되었습니다.');
+      });
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (timerState.running) syncTimerPresenceMode();
+    });
+
+    global.addEventListener('blur', () => {
+      timerState.windowFocused = false;
+      if (timerState.running) syncTimerPresenceMode();
+    });
+
+    global.addEventListener('focus', () => {
+      timerState.windowFocused = true;
+      if (timerState.running) syncTimerPresenceMode();
+    });
+
+    global.addEventListener('beforeunload', () => {
+      if (timerState.running) flushStudyTimerDelta();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.study-timer-wrap')) {
+        closeTimerPopover();
+      }
+    });
+
+    // Google Docs Export Modal Controls
+    $('btn-gdocs-copy-open').addEventListener('click', handleGdocsCopyAndOpen);
+    $('btn-gdocs-download-doc').addEventListener('click', handleGdocsDownloadDoc);
+    const gdocsTitleInput = $('input-gdocs-title');
+    if (gdocsTitleInput) {
+      gdocsTitleInput.addEventListener('input', renderGdocsPreviewContent);
+    }
+
+    // Brand Logo Click -> Reopen 2-Column Curriculum Track Launcher (preserves current work state)
+    const brandHomeBtn = $('btn-brand-home');
+    if (brandHomeBtn) {
+      brandHomeBtn.addEventListener('click', () => openTrackLauncher(true));
+    }
+    const closeLauncherBtn = $('btn-close-track-launcher');
+    if (closeLauncherBtn) {
+      closeLauncherBtn.addEventListener('click', closeTrackLauncher);
+    }
+    document.querySelectorAll('[data-launch-track]').forEach((card) => {
+      card.addEventListener('click', () => selectTrackFromLauncher(card.dataset.launchTrack));
+    });
+
+    // General Track Grade System Toggle (5등급제 <-> 9등급제)
+    const gradeBox = $('score-general-grade-box');
+    if (gradeBox) {
+      gradeBox.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-grade-system]');
+        if (!btn) return;
+        activeGradeSystem = btn.dataset.gradeSystem === '9' ? '9' : '5';
+        renderGeneralGradeSimulator();
+        if (lastConvertedScore) {
+          const tier = getScoreAchievementTier(lastConvertedScore.converted);
+          const badge = $('score-result-badge');
+          if (badge) {
+            badge.className = `ee-wc-pill ${tier.level}`;
+            badge.textContent = tier.label;
+          }
+        }
+      });
+    }
+
+    // Global AI Difficulty Selector Sync (Basic / Standard / Advanced)
+    const syncDifficultyUI = () => {
+      const cur = Storage.getDifficulty();
+      document.querySelectorAll('[data-difficulty]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.difficulty === cur);
+      });
+    };
+    syncDifficultyUI();
+    document.addEventListener('click', (e) => {
+      const diffBtn = e.target.closest('[data-difficulty]');
+      if (!diffBtn) return;
+      const next = diffBtn.dataset.difficulty;
+      Storage.setDifficulty(next);
+      syncDifficultyUI();
+      const labels = { basic: '기본 (개념 확인)', standard: '표준 (실전 대비)', advanced: '심화 (킬러·7점)' };
+      showToast(`AI 난이도가 [${labels[next] || '표준'}]으로 설정되었습니다.`);
+    });
+
+    // Weighted Score Ratio Tab & Controls
+    document.querySelectorAll('[data-score-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchScoreCalcTab(btn.dataset.scoreTab));
+    });
+    document.querySelectorAll('[data-weight-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [w, p] = String(btn.dataset.weightPreset || '60-40').split('-').map(Number);
+        applyWeightPreset(w, p);
+      });
+    });
+    const weightSlider = $('input-weight-slider');
+    if (weightSlider) {
+      weightSlider.addEventListener('input', () => {
+        const w = Number(weightSlider.value) || 0;
+        applyWeightPreset(w, 100 - w);
+      });
+    }
+    const wPctInput = $('input-written-pct');
+    const pPctInput = $('input-perf-pct');
+    if (wPctInput) {
+      wPctInput.addEventListener('input', () => {
+        if (!currentWeightCfg) return;
+        currentWeightCfg.writtenPct = Math.max(0, Math.min(100, Number(wPctInput.value) || 0));
+        if ($('weight-written-label')) $('weight-written-label').textContent = `${currentWeightCfg.writtenPct}%`;
+        if (weightSlider) weightSlider.value = String(currentWeightCfg.writtenPct);
+        recalcWeightedTotals();
+      });
+    }
+    if (pPctInput) {
+      pPctInput.addEventListener('input', () => {
+        if (!currentWeightCfg) return;
+        currentWeightCfg.perfPct = Math.max(0, Math.min(100, Number(pPctInput.value) || 0));
+        if ($('weight-perf-label')) $('weight-perf-label').textContent = `${currentWeightCfg.perfPct}%`;
+        recalcWeightedTotals();
+      });
+    }
+    const addWrittenBtn = $('btn-add-written-item');
+    if (addWrittenBtn) {
+      addWrittenBtn.addEventListener('click', () => {
+        if (!currentWeightCfg) return;
+        const n = currentWeightCfg.writtenItems.length + 1;
+        currentWeightCfg.writtenItems.push({ id: `w${Date.now()}`, name: `지필 ${n}`, weight: 10, max: 100, score: '' });
+        renderWeightedScoreUI();
+      });
+    }
+    const addPerfBtn = $('btn-add-perf-item');
+    if (addPerfBtn) {
+      addPerfBtn.addEventListener('click', () => {
+        if (!currentWeightCfg) return;
+        const n = currentWeightCfg.perfItems.length + 1;
+        currentWeightCfg.perfItems.push({ id: `p${Date.now()}`, name: `수행평가 ${n}`, weight: 10, max: 100, score: '' });
+        renderWeightedScoreUI();
+      });
+    }
+    const weightedTabEl = $('score-tab-weighted');
+    if (weightedTabEl) {
+      weightedTabEl.addEventListener('input', (e) => {
+        const row = e.target.closest('.weight-item-row');
+        if (!row || !currentWeightCfg) return;
+        const grp = row.dataset.weightGroup;
+        const idx = Number(row.dataset.weightIdx);
+        const list = grp === 'written' ? currentWeightCfg.writtenItems : currentWeightCfg.perfItems;
+        const item = list[idx];
+        if (!item) return;
+        const field = e.target.dataset.wf;
+        if (field === 'name') item.name = e.target.value;
+        else if (field === 'score') item.score = e.target.value === '' ? '' : Number(e.target.value);
+        else if (field === 'weight' || field === 'max') item[field] = Number(e.target.value) || 0;
+        recalcWeightedTotals();
+      });
+      weightedTabEl.addEventListener('click', (e) => {
+        const delBtn = e.target.closest('[data-remove-weight-item]');
+        if (!delBtn || !currentWeightCfg) return;
+        const [grp, idxStr] = delBtn.dataset.removeWeightItem.split(':');
+        const list = grp === 'written' ? currentWeightCfg.writtenItems : currentWeightCfg.perfItems;
+        if (list.length <= 1) return;
+        list.splice(Number(idxStr), 1);
+        renderWeightedScoreUI();
+      });
+    }
+    const saveWeightedBtn = $('btn-save-weighted-record');
+    if (saveWeightedBtn) {
+      saveWeightedBtn.addEventListener('click', () => {
+        const subject = getActiveSubject();
+        if (!subject || !currentWeightCfg) return;
+        const totalText = ($('weight-final-value')?.textContent || '0').replace(/[^0-9.]/g, '');
+        const totalScore = Math.round((Number(totalText) || 0) * 10) / 10;
+        const { dateStr } = getTodayStamp();
+        Storage.addScoreRecord(subject.id, {
+          id: generateId('score'),
+          label: `지필(${currentWeightCfg.writtenPct}%)·수행(${currentWeightCfg.perfPct}%) 합산`,
+          maxScore: 100,
+          userScore: totalScore,
+          converted: totalScore,
+          dateStr,
+          createdAt: Date.now(),
+        });
+        renderScoreHistory();
+        showToast(`${formatSubjectDisplay(subject)} 합산 예상 점수(${totalScore.toFixed(1)}점)가 기록되었습니다.`, 'success');
+      });
+    }
+
+    // 100-Point Score Converter Modal Controls
+    $('btn-open-score-calc').addEventListener('click', openScoreCalcModal);
+    $('score-calc-form').addEventListener('submit', handleScoreConvertSubmit);
+    $('btn-save-score-record').addEventListener('click', handleSaveScoreRecord);
+    $('score-history-list').addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-delete-score]');
+      if (!delBtn) return;
+      const subject = getActiveSubject();
+      if (!subject) return;
+      Storage.deleteScoreRecord(subject.id, delBtn.dataset.deleteScore);
+      renderScoreHistory();
+      showToast('성적 기록이 삭제되었습니다.');
+    });
+
+    // Expose clean hooks for the Interactive Guide module & IA·EA Workspace
+    global.StudyApp = global.StudyApp || {};
+    global.StudyApp.IAEAHooks = {
+      getSubjects: () => state.subjects.slice(),
+      getActiveSubject: () => getActiveSubject(),
+      selectSubject: (id) => selectSubject(id),
+      formatSubject: (s) => formatSubjectDisplay(s),
+      getSubjectBgHex: (s) => getSubjectBgHex(s),
+      showToast: (msg, type) => showToast(msg, type),
+      openSettingsApi: () => openSettingsModal('api'),
+    };
+    if (global.StudyApp.IAEA) {
+      global.StudyApp.IAEA.init();
+    }
+
+    global.StudyApp.GuideHooks = {
+      openSettingsTab: (tab) => openSettingsModal(tab || 'api'),
+      selectSubject: (id) => selectSubject(id),
+      getSubjects: () => state.subjects.slice(),
+      openSubjectManager: () => openSubjectManagerModal(),
+      openQuickSwitcher: () => toggleSubjectSwitcher(true),
+      openTrackLauncher: () => openTrackLauncher(true),
+      showToast: (msg, type) => showToast(msg, type),
+      setWorkspaceMode: (mode, subTab) => {
+        if (global.StudyApp && global.StudyApp.IAEA) {
+          global.StudyApp.IAEA.setMode(mode, subTab);
+        }
+      },
+    };
+
+    // Beta Feedback Module (Google Apps Script Webhook)
+    if (global.StudyApp && global.StudyApp.Feedback) {
+      global.StudyApp.Feedback.init({
+        getTrackLabel: () => (isGeneralTrack() ? '일반과정 (내신·수능)' : 'IB 과정 (IB Diploma)'),
+        getSubjectLabel: () => {
+          const activeSubj = getActiveSubject();
+          return activeSubj ? formatSubjectDisplay(activeSubj) : '미선택';
+        },
+        getModeLabel: () =>
+          global.StudyApp?.IAEA?.getMode?.() === 'iaea'
+            ? isGeneralTrack()
+              ? '내신·수능 대비실'
+              : 'IA·EA 대비실'
+            : '일반 학습',
+        getDateStr: () => getTodayStamp().dateStr,
+        showToast: (msg, type) => showToast(msg, type),
+        openModal: (id) => openModal(id),
+        closeModal: (id) => closeModal(id),
+      });
+    }
+
+    // Help Guide & Onboarding Modal Controls
+    const openHelpGuideModal = () => {
+      if (global.StudyApp && global.StudyApp.Guide) {
+        global.StudyApp.Guide.clearSpotlight();
+        global.StudyApp.Guide.init();
+      }
+      openModal('help-modal');
+    };
+    $('btn-open-help').addEventListener('click', openHelpGuideModal);
+    $('btn-reopen-onboarding').addEventListener('click', () => {
+      closeModal('settings-modal');
+      openModal('onboarding-modal');
+    });
+    $('btn-help-open-onboarding').addEventListener('click', () => {
+      closeModal('help-modal');
+      openModal('onboarding-modal');
+    });
+    $('btn-onboarding-go-settings').addEventListener('click', () => {
+      Storage.setOnboardingDismissed(true);
+      closeModal('onboarding-modal');
+      openSettingsModal('api');
+      setTimeout(() => $('input-api-key')?.focus(), 120);
+    });
+    $('btn-onboarding-help').addEventListener('click', () => {
+      closeModal('onboarding-modal');
+      openHelpGuideModal();
+    });
+    $('btn-onboarding-later').addEventListener('click', () => {
+      Storage.setOnboardingDismissed(true);
+      closeModal('onboarding-modal');
+    });
+
+    // Escape key closes modals / mobile drawer / quota popover
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (global.StudyApp && global.StudyApp.Guide) {
+          global.StudyApp.Guide.clearSpotlight();
+        }
+        closeModal('settings-modal');
+        closeModal('subject-modal');
+        closeModal('preview-modal');
+        closeModal('confirm-modal');
+        closeModal('onboarding-modal');
+        closeModal('help-modal');
+        closeModal('score-calc-modal');
+        closeModal('gdocs-export-modal');
+        closeModal('feedback-modal');
+        closeMobileSidebar();
+        closeQuotaPopover();
+        closeTimerPopover();
+      }
+    });
+  }
+
+  // =========================================================================
+  // Initialization
+  // =========================================================================
+  async function init() {
+    applyTheme(Storage.getTheme());
+    applyCurriculumTrackUI();
+    updateApiStatusUI();
+    bindEvents();
+
+    try {
+      await Storage.init();
+      state.subjects = Storage.getSubjects();
+
+      let notes = await Storage.getAllNotes();
+
+      // Seed IB sample notes on first IB upgrade launch
+      if (!Storage.isSeeded()) {
+        const samples = SampleData.createSampleNotes();
+        await Storage.bulkImportNotes(samples);
+        Storage.markSeeded();
+        notes = await Storage.getAllNotes();
+      }
+
+      state.notes = notes;
+      const last = Storage.getLastState();
+      if (last.subjectId && state.subjects.some((s) => s.id === last.subjectId)) {
+        state.activeSubjectId = last.subjectId;
+      } else {
+        state.activeSubjectId = state.subjects[0]?.id || null;
+      }
+
+      // Start cleanly with no note auto-selected/highlighted until the user clicks one
+      state.activeNoteId = null;
+
+      renderSubjectTabs();
+      renderSidebar();
+      renderWorkspace();
+      renderTimerUI();
+
+      // Show 2-column Track Onboarding Launcher first if studyTrack is not yet saved in localStorage
+      const savedKey = Storage.getApiKey();
+      if (!Storage.hasSelectedTrack()) {
+        openTrackLauncher(false);
+      } else if (savedKey) {
+        refreshAvailableModels(savedKey, { autoSaveDefault: false });
+      } else if (!Storage.isOnboardingDismissed()) {
+        // First-visit welcome & 1-minute API setup modal
+        setTimeout(() => openModal('onboarding-modal'), 250);
+      }
+    } catch (err) {
+      console.error('Initialization failed:', err);
+      showToast('저장소 초기화에 실패했습니다. 브라우저 설정을 확인해 주세요.', 'error');
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})(window);
