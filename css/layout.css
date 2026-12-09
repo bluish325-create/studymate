@@ -633,3 +633,23 @@ a:hover {
     font-size: 15px;
   }
 }
+
+/* Mobile & Desktop Print Safeguard (Dark-to-Light inversion + multi-page unclipped flow) */
+@media print {
+  html,
+  body,
+  [data-theme='dark'],
+  [data-theme='dark'] body,
+  .app-shell,
+  .app-body,
+  .workspace,
+  .pane,
+  .pane-scroll {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+}

@@ -3667,13 +3667,25 @@
     };
   }
 
-  async function handleExportPdf(kind, triggerBtn) {
-    const payload = buildExportPayload(kind);
-    if (!payload) {
-      showToast('먼저 요약이나 AI 분석 결과를 생성해 주세요.', 'error');
-      return;
-    }
+  // Mobile & In-App Browser Detection Helpers
+  function detectInAppBrowser() {
+    const ua = navigator.userAgent || '';
+    return /KAKAOTALK|Instagram|NAVER|FBAN|FBAV|Line\/|BAND|DaumApps/i.test(ua);
+  }
 
+  function isMobileDevice() {
+    const ua = navigator.userAgent || '';
+    return window.innerWidth <= 768 || /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  }
+
+  function isIOSSafari() {
+    const ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/i.test(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua);
+  }
+
+  let pendingInAppPdfContext = null;
+
+  async function executePdfGeneration(payload, triggerBtn) {
     if (typeof global.html2pdf !== 'function') {
       showToast('PDF 변환 라이브러리(html2pdf)를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.', 'error');
       return;
@@ -3685,7 +3697,7 @@
       triggerBtn.textContent = 'PDF 파일 생성 중...';
     }
 
-    // Detached A4 container — html2pdf mounts it inside its own clean capture overlay
+    const filename = `${payload.fileNameBase}.pdf`;
     const pdfHost = document.createElement('div');
     pdfHost.className = 'pdf-export-sheet';
     pdfHost.innerHTML = payload.printHtml;
@@ -3693,10 +3705,10 @@
     try {
       const opt = {
         margin: [10, 10, 12, 10],
-        filename: `${payload.fileNameBase}.pdf`,
+        filename,
         image: { type: 'jpeg', quality: 0.96 },
         html2canvas: {
-          scale: 2,
+          scale: isMobileDevice() ? 1.6 : 2,
           useCORS: true,
           backgroundColor: '#ffffff',
           logging: false,
@@ -3709,8 +3721,53 @@
         pagebreak: { mode: ['css', 'legacy'] },
       };
 
-      await global.html2pdf().set(opt).from(pdfHost).save();
-      showToast(`${payload.fileNameBase}.pdf 파일이 다운로드되었습니다.`, 'success');
+      // PC Desktop: standard direct download
+      if (!isMobileDevice()) {
+        await global.html2pdf().set(opt).from(pdfHost).save();
+        showToast(`${filename} 파일이 다운로드되었습니다.`, 'success');
+        return;
+      }
+
+      // Mobile: generate PDF Blob -> (1) Web Share API native sheet -> (2) Blob download / iOS Safari preview
+      const pdfBlob = await global.html2pdf().set(opt).from(pdfHost).outputPdf('blob');
+      let shared = false;
+
+      if (typeof File !== 'undefined' && typeof navigator.canShare === 'function' && typeof navigator.share === 'function') {
+        try {
+          const pdfFile = new File([pdfBlob], filename, { type: 'application/pdf' });
+          if (navigator.canShare({ files: [pdfFile] })) {
+            await navigator.share({
+              files: [pdfFile],
+              title: payload.title || filename,
+            });
+            shared = true;
+            showToast('PDF 공유 시트가 열렸습니다. "파일에 저장" 또는 원하는 앱을 선택하세요.', 'success');
+          }
+        } catch (shareErr) {
+          if (shareErr && shareErr.name === 'AbortError') {
+            shared = true; // user closed share sheet intentionally
+          }
+        }
+      }
+
+      if (!shared) {
+        const blobUrl = URL.createObjectURL(pdfBlob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename;
+        a.rel = 'noopener noreferrer';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 6000);
+
+        if (isIOSSafari()) {
+          showToast('PDF가 열리면 하단 공유 아이콘(□↑) → "파일에 저장"을 눌러 기기에 저장하세요.', 'success');
+        } else {
+          showToast(`${filename} 파일이 다운로드되었습니다.`, 'success');
+        }
+      }
     } catch (err) {
       console.error('[IB StudyMate] PDF 생성 오류:', err);
       showToast('PDF 파일 생성 중 오류가 발생했습니다. 다시 시도해 주세요.', 'error');
@@ -3720,6 +3777,22 @@
         triggerBtn.textContent = originalText || 'PDF 저장';
       }
     }
+  }
+
+  async function handleExportPdf(kind, triggerBtn) {
+    const payload = buildExportPayload(kind);
+    if (!payload) {
+      showToast('먼저 요약이나 AI 분석 결과를 생성해 주세요.', 'error');
+      return;
+    }
+
+    if (detectInAppBrowser()) {
+      pendingInAppPdfContext = { payload, triggerBtn };
+      openModal('inapp-export-modal');
+      return;
+    }
+
+    await executePdfGeneration(payload, triggerBtn);
   }
 
   function renderGdocsPreviewContent() {
@@ -3744,6 +3817,11 @@
     pendingExportKind = kind;
     $('gdocs-export-meta').textContent = `${payload.subjectName} · ${payload.docTypeLabel.replace(/_/g, ' ')} · ${payload.dateStr}`;
 
+    const inappWarn = $('gdocs-inapp-warning');
+    if (inappWarn) inappWarn.classList.toggle('hidden', !detectInAppBrowser());
+    const popupFallback = $('gdocs-popup-fallback');
+    if (popupFallback) popupFallback.classList.add('hidden');
+
     const titleInput = $('input-gdocs-title');
     if (titleInput) {
       titleInput.value = payload.title;
@@ -3752,20 +3830,7 @@
     openModal('gdocs-export-modal');
   }
 
-  async function copyRichHtmlToClipboard(htmlString, plainText) {
-    // Tier 1: Rich HTML + Plain Text via Async Clipboard API
-    if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined') {
-      try {
-        const htmlBlob = new Blob([htmlString], { type: 'text/html' });
-        const textBlob = new Blob([plainText], { type: 'text/plain' });
-        await navigator.clipboard.write([
-          new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob }),
-        ]);
-        return { ok: true, mode: 'rich' };
-      } catch (_) {}
-    }
-
-    // Tier 2: Hidden contentEditable selection copy (preserves rich HTML in many browsers)
+  function copyRichHtmlSync(htmlString) {
     try {
       const host = document.createElement('div');
       host.contentEditable = 'true';
@@ -3782,10 +3847,28 @@
       const ok = document.execCommand('copy');
       sel.removeAllRanges();
       host.remove();
-      if (ok) return { ok: true, mode: 'rich' };
-    } catch (_) {}
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
 
-    // Tier 3: Plain-text fallback via navigator.clipboard.writeText
+  async function copyRichHtmlToClipboard(htmlString, plainText) {
+    if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined') {
+      try {
+        const htmlBlob = new Blob([htmlString], { type: 'text/html' });
+        const textBlob = new Blob([plainText], { type: 'text/plain' });
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob }),
+        ]);
+        return { ok: true, mode: 'rich' };
+      } catch (_) {}
+    }
+
+    if (copyRichHtmlSync(htmlString)) {
+      return { ok: true, mode: 'rich' };
+    }
+
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       try {
         await navigator.clipboard.writeText(plainText);
@@ -3804,32 +3887,33 @@
       return;
     }
 
-    const copyResult = await copyRichHtmlToClipboard(payload.gdocsHtml, payload.plainText);
-    closeModal('gdocs-export-modal');
-
+    // 1) Synchronous copy + immediate window.open inside user gesture (prevents mobile popup blocker!)
+    const syncCopied = copyRichHtmlSync(payload.gdocsHtml);
     const docsWin = window.open('https://docs.new', '_blank', 'noopener,noreferrer');
-    const popupBlocked = !docsWin;
+    const popupBlocked = !docsWin || docsWin.closed;
 
+    // 2) Also ensure Async Clipboard API copy completes if sync copy wasn't supported
+    let copyResult = syncCopied ? { ok: true, mode: 'rich' } : await copyRichHtmlToClipboard(payload.gdocsHtml, payload.plainText);
+
+    if (popupBlocked) {
+      // Keep modal open and reveal direct clickable Google Docs link button!
+      const fallbackBox = $('gdocs-popup-fallback');
+      if (fallbackBox) fallbackBox.classList.remove('hidden');
+      showToast(
+        copyResult.ok
+          ? '서식이 복사되었습니다! 아래 [Google Docs 새 문서 열기 ↗] 버튼을 눌러 이동 후 붙여넣기하세요.'
+          : '팝업이 차단되었습니다. 아래 [Google Docs 새 문서 열기 ↗] 또는 .doc 다운로드를 이용해 주세요.'
+      );
+      return;
+    }
+
+    closeModal('gdocs-export-modal');
     if (copyResult.ok && copyResult.mode === 'rich') {
-      showToast(
-        popupBlocked
-          ? '서식이 복사되었습니다! 팝업이 차단되어 docs.new가 열리지 않았다면 브라우저에서 새 Google Docs를 열어 Ctrl + V를 눌러주세요.'
-          : '서식이 클립보드에 복사되었습니다! 열린 Google Docs에서 Ctrl + V를 눌러주세요.',
-        'success'
-      );
+      showToast('서식이 클립보드에 복사되었습니다! 열린 Google Docs에서 붙여넣기(Ctrl+V)를 눌러주세요.', 'success');
     } else if (copyResult.ok && copyResult.mode === 'text') {
-      showToast(
-        popupBlocked
-          ? '일반 텍스트로 복사되었습니다! 새 Google Docs를 열어 Ctrl + V를 눌러주세요.'
-          : '브라우저 보안 설정으로 일반 텍스트로 복사되었습니다. 열린 Google Docs에서 Ctrl + V를 눌러주세요.',
-        'success'
-      );
+      showToast('일반 텍스트로 복사되었습니다. 열린 Google Docs에서 붙여넣기해 주세요.', 'success');
     } else {
-      showToast(
-        popupBlocked
-          ? '팝업과 클립보드 접근이 제한되었습니다. [.doc 파일 다운로드]를 이용해 Google Drive에 올려 주세요.'
-          : '새 Google Docs 창을 열었습니다. 복사 권한이 제한된 경우 [.doc 파일 다운로드]를 이용해 주세요.'
-      );
+      showToast('새 Google Docs 창을 열었습니다. 복사 권한이 제한된 경우 [.doc 파일 다운로드]를 이용해 주세요.');
     }
   }
 
@@ -5025,6 +5109,36 @@
     // Google Docs Export Modal Controls
     $('btn-gdocs-copy-open').addEventListener('click', handleGdocsCopyAndOpen);
     $('btn-gdocs-download-doc').addEventListener('click', handleGdocsDownloadDoc);
+    const gdocsInappCopyBtn = $('btn-gdocs-inapp-copy');
+    if (gdocsInappCopyBtn) {
+      gdocsInappCopyBtn.addEventListener('click', async () => {
+        const titleInput = $('input-gdocs-title');
+        const payload = buildExportPayload(pendingExportKind, titleInput ? titleInput.value : '');
+        if (!payload) return;
+        const res = await copyRichHtmlToClipboard(payload.gdocsHtml, payload.plainText);
+        showToast(res.ok ? '전체 내용이 클립보드에 복사되었습니다!' : '복사가 제한되었습니다.', res.ok ? 'success' : 'error');
+      });
+    }
+    const inappCopyBtn = $('btn-inapp-copy-text');
+    if (inappCopyBtn) {
+      inappCopyBtn.addEventListener('click', async () => {
+        if (!pendingInAppPdfContext?.payload) return;
+        const p = pendingInAppPdfContext.payload;
+        const res = await copyRichHtmlToClipboard(p.gdocsHtml, p.plainText);
+        closeModal('inapp-export-modal');
+        showToast(res.ok ? '전체 텍스트가 클립보드에 복사되었습니다! 메모장·카톡 등에 붙여넣으세요.' : '복사가 제한되었습니다.', res.ok ? 'success' : 'error');
+      });
+    }
+    const inappTryPdfBtn = $('btn-inapp-try-pdf');
+    if (inappTryPdfBtn) {
+      inappTryPdfBtn.addEventListener('click', async () => {
+        const ctx = pendingInAppPdfContext;
+        closeModal('inapp-export-modal');
+        if (ctx?.payload) {
+          await executePdfGeneration(ctx.payload, ctx.triggerBtn);
+        }
+      });
+    }
     const gdocsTitleInput = $('input-gdocs-title');
     if (gdocsTitleInput) {
       gdocsTitleInput.addEventListener('input', renderGdocsPreviewContent);
@@ -5351,6 +5465,7 @@
         closeModal('help-modal');
         closeModal('score-calc-modal');
         closeModal('gdocs-export-modal');
+        closeModal('inapp-export-modal');
         closeModal('feedback-modal');
         closeMobileSidebar();
         closeQuotaPopover();
