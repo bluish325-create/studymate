@@ -1052,6 +1052,9 @@
     renderAttachments(note);
     updateContextPill();
     renderAiPanel();
+    if (global.StudyApp && global.StudyApp.Translator) {
+      global.StudyApp.Translator.onNoteChanged();
+    }
   }
 
   // =========================================================================
@@ -3581,6 +3584,16 @@
         `
         )
         .join('');
+    } else if (kind === 'translation') {
+      if (!String(note?.translation?.content || '').trim()) return null;
+      docTypeLabel = `전체번역_${note.translation.targetLang || '번역'}`;
+      const origMd = String(note.content || '').trim();
+      markdown = origMd
+        ? `## 원문 (Original)\n\n${origMd}\n\n---\n\n## 번역문 (${note.translation.targetLang || '번역'})\n\n${note.translation.content}`
+        : note.translation.content;
+      bodyHtml = origMd
+        ? `<h2>원문 (Original)</h2>${Markdown.render(origMd)}<hr /><h2>번역문 (${Markdown.escapeHtml(note.translation.targetLang || '번역')})</h2>${Markdown.render(note.translation.content)}`
+        : Markdown.render(note.translation.content);
     } else if (kind === 'gen-clinic' || kind === 'gen-rubric') {
       const meta = global.StudyApp?.GenStrategy?.getExportMeta?.(kind);
       if (!meta || !String(meta.content || '').trim()) return null;
@@ -5196,6 +5209,38 @@
       },
     };
 
+    // AI Context Translator Module
+    if (global.StudyApp && global.StudyApp.Translator) {
+      global.StudyApp.Translator.init({
+        getActiveNote: () => getActiveNote(),
+        getSubjectLabel: () => {
+          const s = getActiveSubject();
+          return s ? formatSubjectDisplay(s) : '일반 학습';
+        },
+        persistNote: (note, immediate) => persistNote(note, immediate),
+        appendToActiveNote: async (entryText, heading) => {
+          const note = getActiveNote();
+          if (!note) {
+            showToast('먼저 저장할 학습 노트를 선택해 주세요.', 'error');
+            return false;
+          }
+          const cur = String(note.content || '').trimEnd();
+          const sectionTitle = heading || '### 🌐 문맥 번역 · 핵심 단어장';
+          note.content = cur.includes(sectionTitle)
+            ? `${cur}${entryText}`
+            : `${cur ? `${cur}\n\n` : ''}${sectionTitle}${entryText}`;
+          $('note-content-input').value = note.content;
+          renderEditorMode(note);
+          await persistNote(note, true);
+          return true;
+        },
+        exportPdf: (kind, btn) => handleExportPdf(kind, btn),
+        exportGdocs: (kind) => openGdocsExportModal(kind),
+        openSettingsApi: () => openSettingsModal('api'),
+        showToast: (msg, type) => showToast(msg, type),
+      });
+    }
+
     // Beta Feedback Module (Google Apps Script Webhook)
     if (global.StudyApp && global.StudyApp.Feedback) {
       global.StudyApp.Feedback.init({
@@ -5254,6 +5299,9 @@
       if (e.key === 'Escape') {
         if (global.StudyApp && global.StudyApp.Guide) {
           global.StudyApp.Guide.clearSpotlight();
+        }
+        if (global.StudyApp && global.StudyApp.Translator) {
+          global.StudyApp.Translator.hidePopover();
         }
         closeModal('settings-modal');
         closeModal('subject-modal');

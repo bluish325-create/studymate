@@ -21,9 +21,9 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="./css/variables.css" />
-  <link rel="stylesheet" href="./css/layout.css" />
-  <link rel="stylesheet" href="./css/components.css" />
+  <link rel="stylesheet" href="./css/variables.css?v=15" />
+  <link rel="stylesheet" href="./css/layout.css?v=15" />
+  <link rel="stylesheet" href="./css/components.css?v=15" />
 </head>
 <body data-accent="emerald">
   <div class="app-shell">
@@ -321,9 +321,51 @@
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                   학습 텍스트 노트 (영문 원문 · 필기)
                 </span>
-                <div class="mode-toggle" role="group" aria-label="미리보기/편집 전환">
-                  <button id="btn-mode-preview" class="active" type="button">미리보기 (Preview)</button>
-                  <button id="btn-mode-edit" type="button">편집 (Edit)</button>
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <button id="btn-toggle-translator" class="translator-toggle-btn" type="button" data-toggle-translator="true" aria-pressed="false" title="AI 문맥 번역 모드 켜기/끄기 (드래그 선택 번역 + 전체 번역)">
+                    🌐 번역
+                  </button>
+                  <div class="mode-toggle" role="group" aria-label="미리보기/편집 전환">
+                    <button id="btn-mode-preview" class="active" type="button">미리보기 (Preview)</button>
+                    <button id="btn-mode-edit" type="button">편집 (Edit)</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- AI Context Translator Control Bar (Collapsible) -->
+              <div id="translator-control-bar" class="translator-control-bar hidden" role="region" aria-label="AI 문맥 번역 컨트롤">
+                <div class="trans-bar-top">
+                  <div class="trans-bar-lang-group">
+                    <span class="trans-bar-badge">🌐 문맥 번역 ON</span>
+                    <label for="translator-lang-select" class="trans-bar-label">도착 언어</label>
+                    <select id="translator-lang-select" class="form-select trans-lang-select" aria-label="번역 도착 언어 선택"></select>
+                    <div class="trans-quick-langs" role="group" aria-label="주요 언어 빠른 선택">
+                      <button type="button" class="trans-lang-pill active" data-trans-lang="한국어">한국어</button>
+                      <button type="button" class="trans-lang-pill" data-trans-lang="영어">영어</button>
+                      <button type="button" class="trans-lang-pill" data-trans-lang="일본어">일본어</button>
+                      <button type="button" class="trans-lang-pill" data-trans-lang="중국어">중국어</button>
+                      <button type="button" class="trans-lang-pill" data-trans-lang="스페인어">스페인어</button>
+                      <button type="button" class="trans-lang-pill" data-trans-lang="프랑스어">프랑스어</button>
+                      <button type="button" class="trans-lang-pill" data-trans-lang="독일어">독일어</button>
+                    </div>
+                  </div>
+                  <div class="trans-bar-actions">
+                    <button id="btn-translate-full" class="btn btn-primary btn-sm" type="button">📄 전체 번역</button>
+                  </div>
+                </div>
+                <div class="trans-bar-bottom">
+                  <span class="trans-bar-hint">본문·AI 답변에서 단어나 문장을 드래그(터치)하면 앞뒤 문맥과 과목 용어를 반영해 즉시 번역합니다. (원문 언어 자동 감지)</span>
+                  <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    <div id="translator-view-modes" class="sort-toggle hidden" role="group" aria-label="전체 번역 보기 모드">
+                      <button type="button" data-trans-view="original">원문만</button>
+                      <button type="button" data-trans-view="translated">번역만</button>
+                      <button type="button" class="active" data-trans-view="compare">원문+번역 대조</button>
+                    </div>
+                    <div id="translator-export-actions" class="chat-export-actions hidden">
+                      <button class="btn btn-secondary btn-sm" type="button" data-export-pdf="translation">📑 PDF</button>
+                      <button class="btn btn-secondary btn-sm" type="button" data-export-gdocs="translation">📄 Google Docs</button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -334,6 +376,9 @@
               ></textarea>
 
               <div id="note-content-preview" class="note-preview-box markdown-body"></div>
+
+              <!-- Full Translation View Panel (Translated-only or Original+Translated Side-by-Side) -->
+              <div id="translation-view-panel" class="translation-view-panel hidden"></div>
 
               <!-- EE Real-Time 4,000-Word Count Meter (Shown only in EE Mode) -->
               <div id="ee-wordcount-bar" class="ee-wordcount-bar hidden">
@@ -383,7 +428,12 @@
                 <svg class="ai-sparkle" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 8.6L21 11L14.4 13.4L12 20L9.6 13.4L3 11L9.6 8.6L12 2Z"/></svg>
                 <span id="ai-pane-title-text">IB AI 학습 도우미</span>
               </div>
-              <span id="ai-context-pill" class="ai-context-pill">자료 대기 중</span>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <button class="translator-toggle-btn" type="button" data-toggle-translator="true" aria-pressed="false" title="AI 문맥 번역 모드 켜기/끄기">
+                  🌐 번역
+                </button>
+                <span id="ai-context-pill" class="ai-context-pill">자료 대기 중</span>
+              </div>
             </div>
 
             <!-- AI Difficulty Selector (Basic / Standard / Advanced) -->
@@ -1098,6 +1148,17 @@
     </div>
   </div>
 
+  <!-- Floating Context Translation Popover (PC Floating / Mobile Bottom Sheet) -->
+  <div id="translator-popover" class="translator-popover hidden" role="dialog" aria-label="AI 문맥 번역 결과">
+    <div class="trans-pop-header">
+      <strong id="translator-popover-title">🌐 문맥 번역</strong>
+      <button id="btn-close-translator-popover" class="btn-icon" type="button" aria-label="번역 팝업 닫기" style="width: 28px; height: 28px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div id="translator-popover-body" class="trans-pop-body"></div>
+  </div>
+
   <!-- Toast Notifications -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
@@ -1115,15 +1176,16 @@
   </script>
 
   <!-- App Modules -->
-  <script src="./js/storage.js"></script>
-  <script src="./js/markdown.js"></script>
-  <script src="./js/gemini.js"></script>
-  <script src="./js/sampleData.js"></script>
-  <script src="./js/guide.js"></script>
-  <script src="./js/genStrategy.js"></script>
-  <script src="./js/iaea.js"></script>
-  <script src="./js/feedback.js"></script>
-  <script src="./js/app.js"></script>
+  <script src="./js/storage.js?v=15"></script>
+  <script src="./js/markdown.js?v=15"></script>
+  <script src="./js/gemini.js?v=15"></script>
+  <script src="./js/sampleData.js?v=15"></script>
+  <script src="./js/guide.js?v=15"></script>
+  <script src="./js/genStrategy.js?v=15"></script>
+  <script src="./js/iaea.js?v=15"></script>
+  <script src="./js/translator.js?v=15"></script>
+  <script src="./js/feedback.js?v=15"></script>
+  <script src="./js/app.js?v=15"></script>
 
   <!-- PWA Service Worker Registration -->
   <script>

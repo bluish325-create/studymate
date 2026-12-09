@@ -3,7 +3,7 @@
    Caches core static app shell while bypassing Gemini API traffic completely
    ========================================================================== */
 
-const CACHE_NAME = 'ib-studymate-static-v13';
+const CACHE_NAME = 'ib-studymate-static-v15';
 
 const CORE_ASSETS = [
   './',
@@ -11,18 +11,19 @@ const CORE_ASSETS = [
   './manifest.json',
   './icons/icon-192.svg',
   './icons/icon-512.svg',
-  './css/variables.css',
-  './css/layout.css',
-  './css/components.css',
-  './js/storage.js',
-  './js/markdown.js',
-  './js/gemini.js',
-  './js/sampleData.js',
-  './js/guide.js',
-  './js/genStrategy.js',
-  './js/iaea.js',
-  './js/feedback.js',
-  './js/app.js',
+  './css/variables.css?v=15',
+  './css/layout.css?v=15',
+  './css/components.css?v=15',
+  './js/storage.js?v=15',
+  './js/markdown.js?v=15',
+  './js/gemini.js?v=15',
+  './js/sampleData.js?v=15',
+  './js/guide.js?v=15',
+  './js/genStrategy.js?v=15',
+  './js/iaea.js?v=15',
+  './js/translator.js?v=15',
+  './js/feedback.js?v=15',
+  './js/app.js?v=15',
 ];
 
 self.addEventListener('install', (event) => {

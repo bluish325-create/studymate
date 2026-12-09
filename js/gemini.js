@@ -724,6 +724,14 @@
     }
   }
 
+  // Serialized async wrapper for Gemini calls (ensures safe promise chaining)
+  let _geminiQueue = Promise.resolve();
+  function enqueueRequest(taskFn) {
+    const next = _geminiQueue.then(() => taskFn(), () => taskFn());
+    _geminiQueue = next.catch(() => {});
+    return next;
+  }
+
   async function callGemini({ apiKey, model, systemInstruction, contents, generationConfig }) {
     const cleanKey = sanitizeApiKey(apiKey);
     if (!cleanKey) {
@@ -2247,6 +2255,105 @@
           systemInstruction,
           contents: [{ role: 'user', parts: [{ text: userText }] }],
           generationConfig: { temperature: 0.4 },
+        });
+      });
+    },
+
+    async translateSelectionWithContext({ apiKey, model, selectedText, surroundingContext, subjectName, targetLang }) {
+      const systemInstruction = [
+        `당신은 **${subjectName || '다국어 학습'}** 전문 학술 번역가이자 언어 튜터입니다.`,
+        `사용자가 학습 자료에서 선택한 텍스트를 앞뒤 문맥과 교과목 전문 용어 맥락을 반영해 **${targetLang}**로 정확하고 자연스럽게 번역하고 해설하세요.`,
+        '원문 언어(영어, 한국어, 일본어, 중국어, 스페인어, 프랑스어, 독일어 등)는 자동 감지하세요.',
+        '',
+        '반드시 아래 JSON 형식만 출력하세요 (코드 펜스 없이 순수 JSON 객체):',
+        '{',
+        '  "detectedLang": "감지된 원문 언어명 (예: 영어, 일본어, 프랑스어)",',
+        '  "kind": "단어/숙어" 또는 "문장/구문",',
+        '  "translation": "앞뒤 문맥과 과목 전문 용어를 살린 자연스러운 도착 언어 번역",',
+        '  "analysis": "단어/숙어인 경우: 문맥 속 정확한 품사·의미·핵심 유의어/반의어 설명. 문장인 경우: 핵심 문법·구문 구조 및 글의 흐름상 역할 요약 (2~4줄)",',
+        '  "vocabNote": "노트/단어장에 바로 저장할 1줄 핵심 요약 (예: **원문** → 번역 : 핵심 포인트)"',
+        '}',
+      ].join('\n');
+
+      const userText = [
+        `[현재 과목]: ${subjectName || '일반 학습'}`,
+        `[도착 언어]: ${targetLang}`,
+        `[선택한 텍스트]: ${selectedText}`,
+        `[앞뒤 주변 문맥 (2~3문장)]:`,
+        surroundingContext || selectedText,
+      ].join('\n');
+
+      const raw = await callGemini({
+        apiKey,
+        model,
+        systemInstruction,
+        contents: [{ role: 'user', parts: [{ text: userText }] }],
+        generationConfig: {
+          temperature: 0.25,
+          responseMimeType: 'application/json',
+        },
+      });
+
+      try {
+        const cleaned = String(raw || '')
+          .replace(/^```json\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/```\s*$/i, '')
+          .trim();
+        const parsed = JSON.parse(cleaned);
+        return {
+          detectedLang: parsed.detectedLang || '자동 감지',
+          kind: parsed.kind || (selectedText.split(/\s+/).length <= 4 ? '단어/숙어' : '문장/구문'),
+          translation: parsed.translation || cleaned,
+          analysis: parsed.analysis || '',
+          vocabNote: parsed.vocabNote || `**${selectedText}** → ${parsed.translation || ''}`,
+        };
+      } catch (_) {
+        return {
+          detectedLang: '자동 감지',
+          kind: selectedText.split(/\s+/).length <= 4 ? '단어/숙어' : '문장/구문',
+          translation: String(raw || '').trim(),
+          analysis: '문맥 기반 번역 결과입니다.',
+          vocabNote: `**${selectedText}** → ${String(raw || '').trim()}`,
+        };
+      }
+    },
+
+    async translateFullMaterial({ apiKey, model, note, subject, subjectName, targetLang, onStatus }) {
+      const subjectObj = subject || { name: subjectName || '일반 학습', level: '' };
+      return runWithPdfFallback(note, onStatus, async (forcePdfTextMode) => {
+        const materialParts = await buildMaterialParts(note, subjectObj, apiKey, onStatus, {
+          forcePdfTextMode,
+        });
+        if (!materialParts || materialParts.length === 0) {
+          throw new Error('번역할 텍스트 노트나 첨부 자료(PDF/이미지)가 없습니다. 먼저 학습 자료를 입력하거나 업로드해 주세요.');
+        }
+
+        const systemInstruction = [
+          `당신은 **${subjectName || '다국어 학습'}** 전문 학술 번역가입니다.`,
+          `제공된 학습 자료(텍스트 노트, PDF 문서, 또는 이미지 속 텍스트 OCR 포함)의 전체 내용을 **${targetLang}**로 정확하고 자연스럽게 번역하세요.`,
+          '',
+          '[번역 원칙]',
+          '- 원문의 제목, 문단 구분, 글머리 기호, 표(Markdown Table) 구조를 최대한 유지하세요.',
+          '- 수학·과학 수식($...$, $$...$$)과 고유 학술 기호는 원형 그대로 보존하세요.',
+          '- 이미지 자료가 포함된 경우 이미지 내 텍스트를 정확히 판독(OCR)한 뒤 문맥에 맞게 자연스럽게 번역하세요.',
+          '- 과목 전문 용어는 필요 시 원어 병기(예: `적분인자(Integrating Factor)`)로 학습 이해도를 높이세요.',
+        ].join('\n');
+
+        return callGemini({
+          apiKey,
+          model,
+          systemInstruction,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                ...materialParts,
+                { text: `\n위 학습 자료 전체를 문단 구조와 수식을 유지하여 자연스러운 **${targetLang}**로 번역해 주세요.` },
+              ],
+            },
+          ],
+          generationConfig: { temperature: 0.25 },
         });
       });
     },
