@@ -783,16 +783,30 @@
       cleanKey
     )}`;
 
+    function isGeneralTrackActive() {
+      const StorageRef = global.StudyApp && global.StudyApp.Storage;
+      return Boolean(StorageRef && typeof StorageRef.getCurriculumTrack === 'function' && StorageRef.getCurriculumTrack() === 'general');
+    }
+
     function getDifficultyDirective() {
       const StorageRef = global.StudyApp && global.StudyApp.Storage;
       const level = StorageRef && typeof StorageRef.getDifficulty === 'function' ? StorageRef.getDifficulty() : 'standard';
+      if (isGeneralTrackActive()) {
+        if (level === 'basic') {
+          return '\n\n[학습 및 출제 난이도: 기본 (개념 확인)]\n- 2022 개정 교육과정 핵심 정의·기본 공식·필수 교과 개념 이해에 초점을 맞추세요.\n- 직관적인 예시와 단계별 친절한 해설을 제공하고, 문제 출제 시 내신 기본~중하 개념 확인형 수준으로 구성하세요.\n- 절대 IB 과정 용어(IB, HL, SL, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점 등)를 언급하지 마세요.';
+        }
+        if (level === 'advanced') {
+          return '\n\n[학습 및 출제 난이도: 심화 (킬러 · 1등급 수준)]\n- 고난도 복합 추론, 예외 조건, 매력적인 오답 선지, 수능 1등급 및 내신 최상위권 킬러 수준의 사고력을 요구하세요.\n- 해설은 엄밀한 논리 전개, 서술형 감점 유발 포인트, 대안 풀이까지 심층적으로 제공하세요.\n- 절대 IB 과정 용어(IB, HL, SL, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점 등)를 언급하지 마세요.';
+        }
+        return '\n\n[학습 및 출제 난이도: 표준 (실전 대비)]\n- 국내 고교 내신 지필 및 학력평가·수능 실전 수준에 맞춰 개념 적용과 자료 해석을 균형 있게 구성하고 명확한 채점 기준 해설을 제공하세요.\n- 절대 IB 과정 용어(IB, HL, SL, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점 등)를 언급하지 마세요.';
+      }
       if (level === 'basic') {
-        return '\n\n[학습 및 출제 난이도: 기본 (개념 확인)]\n- 핵심 정의·기본 공식·필수 용어 이해에 초점을 맞추세요.\n- 직관적인 예시와 단계별 친절한 해설을 제공하고, 문제 출제 시 기본 개념 확인형(AO1 / 내신 기본~중하) 수준으로 구성하세요.';
+        return '\n\n[학습 및 출제 난이도: 기본 (개념 확인)]\n- 핵심 정의·기본 공식·필수 용어 이해에 초점을 맞추세요.\n- 직관적인 예시와 단계별 친절한 해설을 제공하고, 문제 출제 시 기본 개념 확인형(AO1) 수준으로 구성하세요.';
       }
       if (level === 'advanced') {
-        return '\n\n[학습 및 출제 난이도: 심화 (킬러 · 7점 수준)]\n- 고난도 복합 추론, 예외 조건, 함정 선지, IB 7점 만점·수능 1등급 킬러 수준의 사고력을 요구하세요.\n- 해설은 엄밀한 논리 전개, 감점 유발 포인트, 대안 풀이 및 반론·한계 평가까지 심층적으로 제공하세요.';
+        return '\n\n[학습 및 출제 난이도: 심화 (킬러 · 7점 수준)]\n- 고난도 복합 추론, 예외 조건, 함정 선지, IB 7점 만점 수준의 사고력을 요구하세요.\n- 해설은 엄밀한 논리 전개, 감점 유발 포인트, 대안 풀이 및 반론·한계 평가까지 심층적으로 제공하세요.';
       }
-      return '\n\n[학습 및 출제 난이도: 표준 (실전 대비)]\n- 실제 시험(IB Paper 표준 / 고교 내신·학평 실전) 수준에 맞춰 개념 적용(AO2)과 분석(AO3)을 균형 있게 구성하고 명확한 채점 기준 해설을 제공하세요.';
+      return '\n\n[학습 및 출제 난이도: 표준 (실전 대비)]\n- 실제 시험(IB Paper 표준) 수준에 맞춰 개념 적용(AO2)과 분석(AO3)을 균형 있게 구성하고 명확한 채점 기준 해설을 제공하세요.';
     }
 
     const body = { contents: sanitizedContents };
@@ -1453,7 +1467,74 @@
     NOTE_TYPE_LABELS,
     fetchAvailableModels,
 
-    async runStrategyAction(note, subject, noteType, actionItem, apiKey, model, onProgress) {
+    async runStrategyAction(note, subject, noteType, actionItem, apiKey, model, onProgress, genCtx) {
+      const StorageRef = global.StudyApp && global.StudyApp.Storage;
+      const isGen = Boolean(
+        StorageRef && typeof StorageRef.getCurriculumTrack === 'function' && StorageRef.getCurriculumTrack() === 'general'
+      );
+
+      if (isGen) {
+        const subjName = subject ? `${subject.name}${subject.level ? ` (${subject.level})` : ''}` : '일반과정 교과';
+        const goalLabel = genCtx?.goalInfo?.label || '내신 지필(객관식·서술형)';
+        const selectedDomains = Array.isArray(genCtx?.selectedDomainInfos) ? genCtx.selectedDomainInfos : [];
+        const domainPoolText = selectedDomains.map((d) => `${d.displayLabel || d.label}(${d.subSubjects || ''})`).join(', ');
+
+        const modeRules = genCtx?.autoDetectMode
+          ? [
+              `[✨ 자동 과목 인식 모드 활성화 — 후보 과목군: ${domainPoolText}]`,
+              '- 업로드된 학습 자료·문제·지문의 핵심 개념, 전문 용어, 수식, 문항 형식을 분석해 위 후보군 중 실제 해당하는 **단일 과목**을 자동으로 판별하세요.',
+              `- 반드시 응답의 맨 첫 줄에 다음 형식으로 판별 결과를 표기하세요: > **[자동 인식 과목: 판별된 과목명 / ${goalLabel} 전략]**`,
+              '- 판별된 과목의 2022 개정 교육과정 평가 기준을 집중 적용해 분석을 수행하세요.',
+            ]
+          : genCtx?.integratedMode
+            ? [
+                `[🔗 다과목 통합·융합 평가 모드 — 대상 과목군: ${domainPoolText}]`,
+                `- 반드시 응답의 맨 첫 줄에 다음 형식으로 표기하세요: > **[다과목 통합 평가: ${genCtx.domainSummaryLabel} / ${goalLabel} 전략]**`,
+                '- 선택된 여러 과목의 개념을 유기적으로 통합·연결해 융합형 세특/전 과목 학습 전략 관점으로 작성하세요.',
+              ]
+            : [
+                `[단일 과목 고정 모드: ${genCtx?.domainSummaryLabel || subjName} / ${goalLabel}]`,
+                genCtx?.domainInfo?.criteria ? `[과목군 특화 평가 기준] ${genCtx.domainInfo.criteria}` : '',
+              ];
+
+        const systemInstruction = [
+          `당신은 대한민국 고등학교 2022 개정 교육과정 **${subjName}** 전문 평가 교사이자 내신·수능·세특 AI 튜터입니다.`,
+          '[엄격한 트랙 분리 규칙]',
+          '- 현재 모드는 대한민국 고등학교 일반과정(내신·수능·세특) 전용입니다. 응답 어디에도 IB 전용 용어(IB, HL, SL, Core, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점, Markscheme, AO1/AO2/AO3)를 절대 사용하지 마세요.',
+          ...modeRules.filter(Boolean),
+          ...getMathLatexRules(),
+          `\n[선택된 AI 평가 전략 실행 항목: ${actionItem.label}]`,
+          actionItem.promptFocus,
+          '- 반드시 업로드된 노트 본문 및 첨부 자료(PDF/이미지)를 최우선 근거로 한국어로 명쾌하게 작성하세요.',
+        ].join('\n');
+
+        return runWithPdfFallback(note, onProgress, async (forcePdfTextMode) => {
+          const materialParts = await buildMaterialParts(note, subject, apiKey, onProgress, {
+            forcePdfTextMode,
+          });
+          if (typeof onProgress === 'function') {
+            onProgress(
+              genCtx?.autoDetectMode
+                ? `[${actionItem.label}] 과목 자동 인식 및 일반과정 전략 분석을 생성 중입니다...`
+                : `[${actionItem.label}] 일반과정 평가 전략 분석을 생성 중입니다...`
+            );
+          }
+          const parts = [
+            ...materialParts,
+            {
+              text: `\n위 학습 자료를 바탕으로 [${subjName} · ${goalLabel}] 기준의 '${actionItem.label}' 전략 분석을 상세히 작성해 주세요.`,
+            },
+          ];
+          return callGemini({
+            apiKey,
+            model,
+            systemInstruction,
+            contents: [{ role: 'user', parts }],
+            generationConfig: { temperature: 0.35 },
+          });
+        });
+      }
+
       const profile = resolveIBProfile(subject);
       const typeLabel = NOTE_TYPE_LABELS[noteType] || NOTE_TYPE_LABELS.concept;
 
@@ -1620,6 +1701,51 @@
     },
 
     async generateSummary(note, subject, apiKey, model, onProgress) {
+      const StorageRef = global.StudyApp && global.StudyApp.Storage;
+      const isGen = Boolean(
+        StorageRef && typeof StorageRef.getCurriculumTrack === 'function' && StorageRef.getCurriculumTrack() === 'general'
+      );
+
+      if (isGen) {
+        const subjName = subject ? `${subject.name}${subject.level ? ` (${subject.level})` : ''}` : '고교 교과';
+        const systemInstruction = [
+          `당신은 대한민국 고등학교 2022 개정 교육과정 **${subjName}** 전문 교사입니다.`,
+          '- 현재 모드는 일반과정(내신·수능·세특) 전용입니다. 절대 IB 관련 용어(IB, HL, SL, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점)를 언급하지 마세요.',
+          '- 업로드된 텍스트·PDF·이미지를 최우선 근거로 다음 구조의 핵심 요약 노트를 한국어로 작성하세요:',
+          '  1. ## 1. 핵심 개념 및 필수 교과 용어 정리',
+          '  2. ## 2. 필수 공식 · 원리 · 핵심 구조',
+          '  3. ## 3. 내신 지필(객관식·서술형) & 수능 출제 포인트',
+          '  4. ## 4. 자주 틀리는 함정 및 암기 체크리스트',
+          ...getMathLatexRules(),
+        ].join('\n');
+
+        return runWithPdfFallback(note, onProgress, async (forcePdfTextMode) => {
+          const materialParts = await buildMaterialParts(note, subject, apiKey, onProgress, {
+            forcePdfTextMode,
+          });
+          if (typeof onProgress === 'function') {
+            onProgress(
+              forcePdfTextMode
+                ? '추출된 PDF 텍스트를 바탕으로 내신·수능 핵심 요약을 작성 중입니다...'
+                : 'AI가 2022 개정 교육과정 기준에 맞춰 핵심 요약을 작성 중입니다...'
+            );
+          }
+          const parts = [
+            ...materialParts,
+            {
+              text: `\n위 학습 자료를 분석하여 고교 일반과정 ${subjName} 내신 및 수능 대비 핵심 요약을 작성해 주세요.`,
+            },
+          ];
+          return callGemini({
+            apiKey,
+            model,
+            systemInstruction,
+            contents: [{ role: 'user', parts }],
+            generationConfig: { temperature: 0.35 },
+          });
+        });
+      }
+
       const systemInstruction = getSummaryPrompt(subject);
       const profile = resolveIBProfile(subject);
 
@@ -1655,31 +1781,73 @@
     },
 
     async generateQuiz(note, subject, apiKey, model, mode, onProgress) {
-      const systemInstruction = getQuizSystemPrompt(subject, mode || 'mixed');
-      const profile = resolveIBProfile(subject);
+      const StorageRef = global.StudyApp && global.StudyApp.Storage;
+      const isGen = Boolean(
+        StorageRef && typeof StorageRef.getCurriculumTrack === 'function' && StorageRef.getCurriculumTrack() === 'general'
+      );
 
-      const jsonFormatGuide = [
-        '\n반드시 아래 JSON 객체 형식만 반환하세요(마크다운 코드블록이나 추가 설명 금지):',
-        '{',
-        '  "questions": [',
-        '    {',
-        '      "id": 1,',
-        '      "type": "multiple_choice 또는 short_answer",',
-        '      "paperTag": "예: Paper 1: No GDC / Paper 1B: Data & Uncertainty",',
-        '      "commandTerm": "예: Show that / Explain / Evaluate / To what extent",',
-        '      "importance": "high 또는 medium 또는 low (IB 시험 출제 중요도: 상=high, 중=medium, 하=low)",',
-        '      "question": "문제 본문 (지시어 굵게 명시, 수식은 $...$ LaTeX 이중 백슬래시)",',
-        '      "options": ["보기1", "보기2", "보기3", "보기4"],',
-        '      "correctIndex": 0,',
-        '      "correctAnswer": "정답 텍스트",',
-        '      "acceptableAnswers": ["주관식 허용 답안1", "허용 답안2"],',
-        '      "markschemeKeywords": ["IB 필수 영문 키워드1", "키워드2"],',
-        '      "commandTermFeedback": "지시어(AO1/AO2/AO3) 요구 수준 충족 피드백",',
-        '      "explanation": "상세 한국어+영문 용어 해설"',
-        '    }',
-        '  ]',
-        '}',
-      ].join('\n');
+      const profile = resolveIBProfile(subject);
+      const subjName = subject ? `${subject.name}${subject.level ? ` (${subject.level})` : ''}` : '고교 교과';
+
+      const systemInstruction = isGen
+        ? [
+            `당신은 대한민국 고등학교 2022 개정 교육과정 **${subjName}** 내신·학력평가·수능 출제 위원입니다.`,
+            '- 현재 모드는 일반과정 전용입니다. 절대 IB 관련 용어(IB, HL, SL, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점, Markscheme)를 사용하지 마세요.',
+            '- 업로드된 학습 자료를 기반으로 내신 지필 및 수능·학평 스타일의 실전 확인 퀴즈 5문제를 출제하세요.',
+            mode === 'mc_only'
+              ? '- 5문제 모두 객관식(5지선다 또는 4지선다)으로 출제하세요.'
+              : mode === 'sa_only'
+                ? '- 5문제 모두 단답형/서술형(short_answer)으로 출제하세요.'
+                : '- 객관식 3문제 + 단답/서술형 2문제 비율로 균형 있게 출제하세요.',
+            ...getMathLatexRules(),
+          ].join('\n')
+        : getQuizSystemPrompt(subject, mode || 'mixed');
+
+      const jsonFormatGuide = isGen
+        ? [
+            '\n반드시 아래 JSON 객체 형식만 반환하세요(마크다운 코드블록이나 추가 설명 금지):',
+            '{',
+            '  "questions": [',
+            '    {',
+            '      "id": 1,',
+            '      "type": "multiple_choice 또는 short_answer",',
+            '      "paperTag": "예: 내신 지필(객관식) / 내신 서술형 / 수능·학평 변형",',
+            '      "commandTerm": "예: 핵심 개념 적용 / 자료·그래프 해석 / 조건부 서술",',
+            '      "importance": "high 또는 medium 또는 low (출제 중요도: 상=high, 중=medium, 하=low)",',
+            '      "question": "문제 본문 (수식은 $...$ LaTeX 이중 백슬래시)",',
+            '      "options": ["보기1", "보기2", "보기3", "보기4", "보기5"],',
+            '      "correctIndex": 0,',
+            '      "correctAnswer": "정답 텍스트",',
+            '      "acceptableAnswers": ["주관식 허용 답안1", "허용 답안2"],',
+            '      "markschemeKeywords": ["채점 필수 키워드1", "키워드2"],',
+            '      "commandTermFeedback": "서술형 감점 방지 및 선지 함정 분석 포인트",',
+            '      "explanation": "상세 한국어 해설 (선지별 정오답 근거 포함)"',
+            '    }',
+            '  ]',
+            '}',
+          ].join('\n')
+        : [
+            '\n반드시 아래 JSON 객체 형식만 반환하세요(마크다운 코드블록이나 추가 설명 금지):',
+            '{',
+            '  "questions": [',
+            '    {',
+            '      "id": 1,',
+            '      "type": "multiple_choice 또는 short_answer",',
+            '      "paperTag": "예: Paper 1: No GDC / Paper 1B: Data & Uncertainty",',
+            '      "commandTerm": "예: Show that / Explain / Evaluate / To what extent",',
+            '      "importance": "high 또는 medium 또는 low (IB 시험 출제 중요도: 상=high, 중=medium, 하=low)",',
+            '      "question": "문제 본문 (지시어 굵게 명시, 수식은 $...$ LaTeX 이중 백슬래시)",',
+            '      "options": ["보기1", "보기2", "보기3", "보기4"],',
+            '      "correctIndex": 0,',
+            '      "correctAnswer": "정답 텍스트",',
+            '      "acceptableAnswers": ["주관식 허용 답안1", "허용 답안2"],',
+            '      "markschemeKeywords": ["IB 필수 영문 키워드1", "키워드2"],',
+            '      "commandTermFeedback": "지시어(AO1/AO2/AO3) 요구 수준 충족 피드백",',
+            '      "explanation": "상세 한국어+영문 용어 해설"',
+            '    }',
+            '  ]',
+            '}',
+          ].join('\n');
 
       const raw = await runWithPdfFallback(note, onProgress, async (forcePdfTextMode) => {
         const materialParts = await buildMaterialParts(note, subject, apiKey, onProgress, {
@@ -1687,16 +1855,22 @@
         });
         if (typeof onProgress === 'function') {
           onProgress(
-            forcePdfTextMode
-              ? '추출된 PDF 텍스트를 바탕으로 IB 실전 퀴즈 5문제를 출제 중입니다...'
-              : 'AI가 IB 최신 출제 경향 실전 퀴즈 5문제를 출제 중입니다...'
+            isGen
+              ? forcePdfTextMode
+                ? '추출된 PDF 텍스트를 바탕으로 내신·수능 퀴즈 5문제를 출제 중입니다...'
+                : 'AI가 2022 개정 교육과정 실전 퀴즈 5문제를 출제 중입니다...'
+              : forcePdfTextMode
+                ? '추출된 PDF 텍스트를 바탕으로 IB 실전 퀴즈 5문제를 출제 중입니다...'
+                : 'AI가 IB 최신 출제 경향 실전 퀴즈 5문제를 출제 중입니다...'
           );
         }
 
         const parts = [
           ...materialParts,
           {
-            text: `\n위 학습 자료를 바탕으로 IB ${profile.fullTitle} 최신 출제 경향과 Command Terms가 반영된 실전 확인 퀴즈 5문제를 아래 JSON 형식으로 생성해 주세요.${jsonFormatGuide}`,
+            text: isGen
+              ? `\n위 학습 자료를 바탕으로 고교 일반과정 ${subjName} 내신·수능 출제 경향이 반영된 실전 확인 퀴즈 5문제를 아래 JSON 형식으로 생성해 주세요.${jsonFormatGuide}`
+              : `\n위 학습 자료를 바탕으로 IB ${profile.fullTitle} 최신 출제 경향과 Command Terms가 반영된 실전 확인 퀴즈 5문제를 아래 JSON 형식으로 생성해 주세요.${jsonFormatGuide}`,
           },
         ];
 
@@ -1746,33 +1920,54 @@
         throw new Error('누적된 오답 데이터가 없습니다. 먼저 실전 퀴즈를 풀고 채점해 주세요.');
       }
 
+      const StorageRef = global.StudyApp && global.StudyApp.Storage;
+      const isGen = Boolean(
+        StorageRef && typeof StorageRef.getCurriculumTrack === 'function' && StorageRef.getCurriculumTrack() === 'general'
+      );
+
       const profile = resolveIBProfile(subject);
-      const sortLabel = sortMode === 'importance' ? 'IB 시험 출제 중요도 순' : '누적 실수(오답) 많은 순';
+      const subjName = subject ? `${subject.name}${subject.level ? ` (${subject.level})` : ''}` : '고교 교과';
+      const sortLabel = sortMode === 'importance'
+        ? isGen ? '시험 출제 중요도 순' : 'IB 시험 출제 중요도 순'
+        : '누적 실수(오답) 많은 순';
 
       const weaknessDigest = sortedWeaknesses
         .slice(0, 12)
         .map((w, i) => {
           const impKo = w.importance === 'high' ? '상(High)' : w.importance === 'low' ? '하(Low)' : '중(Medium)';
           return [
-            `${i + 1}. [오답 ${w.mistakeCount}회 · 출제 중요도: ${impKo} · ${w.paperTag || 'IB'} · ${w.commandTerm || ''}]`,
+            `${i + 1}. [오답 ${w.mistakeCount}회 · 출제 중요도: ${impKo} · ${w.paperTag || (isGen ? '내신/수능' : 'IB')} · ${w.commandTerm || ''}]`,
             `   - 문제: ${w.question}`,
             `   - 정답: ${w.correctAnswer}`,
-            `   - 놓친 IB Markscheme 키워드: ${(w.missedKeywords || []).join(', ') || '없음'}`,
+            `   - 놓친 ${isGen ? '필수 채점' : 'IB Markscheme'} 키워드: ${(w.missedKeywords || []).join(', ') || '없음'}`,
           ].join('\n');
         })
         .join('\n\n');
 
-      const systemInstruction = [
-        ...getCommonIBRules(profile),
-        ...getMathLatexRules(),
-        `\n[IB ${profile.fullTitle} 맞춤형 약점 복습(오답 클리닉) 요약 지침]`,
-        `정렬 우선순위: **${sortLabel}**`,
-        '학생의 누적 오답 기록과 놓친 IB Markscheme 필수 키워드를 집중 분석하여 다음 구조로 약점 클리닉 리포트를 작성하세요:',
-        '1. ## 1. 핵심 약점 진단 TOP 포인트 (우선순위별 오답 원인 분석)',
-        '2. ## 2. 놓친 IB Markscheme 필수 키워드 집중 복습표 (`영문 키워드 | 한국어 핵심 의미 | 시험 답안 적용 팁`)',
-        '3. ## 3. 실수 방지 개념 재정리 & Command Terms 체크리스트 (수식은 KaTeX LaTeX 사용)',
-        '4. ## 4. 시험 직전 1분 자가 점검 포인트',
-      ].join('\n');
+      const systemInstruction = isGen
+        ? [
+            `당신은 대한민국 고등학교 2022 개정 교육과정 **${subjName}** 오답 클리닉 전문 교사입니다.`,
+            '- 현재 모드는 일반과정 전용입니다. 절대 IB 관련 용어(IB, HL, SL, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점, Markscheme)를 사용하지 마세요.',
+            ...getMathLatexRules(),
+            `\n[${subjName} 맞춤형 약점 복습(오답 클리닉) 요약 지침]`,
+            `정렬 우선순위: **${sortLabel}**`,
+            '학생의 누적 오답 기록과 놓친 필수 채점 키워드를 4대 오답 원인(개념 부족/선지 함정/조건 누락/시간·계산 실수) 관점에서 집중 분석하여 다음 구조로 작성하세요:',
+            '1. ## 1. 핵심 약점 진단 TOP 포인트 (4대 오답 원인 분류)',
+            '2. ## 2. 놓친 필수 개념·채점 키워드 집중 복습표 (`핵심 키워드 | 교과 의미 | 내신·수능 적용 팁`)',
+            '3. ## 3. 실수 방지 개념 재정리 & 서술형 감점 방지 체크리스트',
+            '4. ## 4. 시험 직전 1분 자가 점검 포인트',
+          ].join('\n')
+        : [
+            ...getCommonIBRules(profile),
+            ...getMathLatexRules(),
+            `\n[IB ${profile.fullTitle} 맞춤형 약점 복습(오답 클리닉) 요약 지침]`,
+            `정렬 우선순위: **${sortLabel}**`,
+            '학생의 누적 오답 기록과 놓친 IB Markscheme 필수 키워드를 집중 분석하여 다음 구조로 약점 클리닉 리포트를 작성하세요:',
+            '1. ## 1. 핵심 약점 진단 TOP 포인트 (우선순위별 오답 원인 분석)',
+            '2. ## 2. 놓친 IB Markscheme 필수 키워드 집중 복습표 (`영문 키워드 | 한국어 핵심 의미 | 시험 답안 적용 팁`)',
+            '3. ## 3. 실수 방지 개념 재정리 & Command Terms 체크리스트 (수식은 KaTeX LaTeX 사용)',
+            '4. ## 4. 시험 직전 1분 자가 점검 포인트',
+          ].join('\n');
 
       if (typeof onProgress === 'function') {
         onProgress(`${sortLabel} 기준으로 취약 개념 맞춤 요약을 작성 중입니다...`);
@@ -1787,7 +1982,7 @@
             role: 'user',
             parts: [
               {
-                text: `[과목: ${profile.fullTitle} · 정렬 기준: ${sortLabel}]\n\n[누적 오답 목록]\n${weaknessDigest}\n\n위 약점 데이터를 우선순위에 맞춰 맞춤형 취약 개념 요약으로 정리해 주세요.`,
+                text: `[과목: ${isGen ? subjName : profile.fullTitle} · 정렬 기준: ${sortLabel}]\n\n[누적 오답 목록]\n${weaknessDigest}\n\n위 약점 데이터를 우선순위에 맞춰 맞춤형 취약 개념 요약으로 정리해 주세요.`,
               },
             ],
           },
@@ -1801,8 +1996,16 @@
         throw new Error('누적된 오답 데이터가 없습니다. 먼저 실전 퀴즈를 풀고 채점해 주세요.');
       }
 
+      const StorageRef = global.StudyApp && global.StudyApp.Storage;
+      const isGen = Boolean(
+        StorageRef && typeof StorageRef.getCurriculumTrack === 'function' && StorageRef.getCurriculumTrack() === 'general'
+      );
+
       const profile = resolveIBProfile(subject);
-      const sortLabel = sortMode === 'importance' ? 'IB 시험 출제 중요도 순' : '누적 실수(오답) 많은 순';
+      const subjName = subject ? `${subject.name}${subject.level ? ` (${subject.level})` : ''}` : '고교 교과';
+      const sortLabel = sortMode === 'importance'
+        ? isGen ? '시험 출제 중요도 순' : 'IB 시험 출제 중요도 순'
+        : '누적 실수(오답) 많은 순';
 
       const weaknessDigest = sortedWeaknesses
         .slice(0, 8)
@@ -1812,12 +2015,21 @@
         })
         .join('\n');
 
-      const systemInstruction = [
-        getQuizSystemPrompt(subject, 'mixed'),
-        '\n[오답 클리닉 변형 재도전 퀴즈 특별 규칙]',
-        `- 정렬 기준(${sortLabel}) 상위 약점 개념들을 집중 공략하되, 기존 문제를 그대로 복사하지 말고 **수치·상황·사료·문맥을 변형한 새로운 실전 5문제**를 출제하세요.`,
-        '- 학생이 이전에 놓친 IB Markscheme 필수 키워드를 이번 문제에서 반드시 검증할 수 있도록 설계하세요.',
-      ].join('\n');
+      const systemInstruction = isGen
+        ? [
+            `당신은 대한민국 고등학교 2022 개정 교육과정 **${subjName}** 오답 클리닉 변형 문제 출제 교사입니다.`,
+            '- 현재 모드는 일반과정 전용입니다. 절대 IB 관련 용어(IB, HL, SL, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점, Markscheme)를 사용하지 마세요.',
+            ...getMathLatexRules(),
+            '\n[오답 클리닉 변형 재도전 퀴즈 특별 규칙]',
+            `- 정렬 기준(${sortLabel}) 상위 약점 개념들을 집중 공략하되, 기존 문제를 그대로 복사하지 말고 **수치·지문·선지 조건을 변형한 내신·수능형 새로운 실전 5문제**를 출제하세요.`,
+            '- 학생이 이전에 놓친 필수 채점 키워드와 오답 함정을 이번 문제에서 반드시 검증할 수 있도록 설계하세요.',
+          ].join('\n')
+        : [
+            getQuizSystemPrompt(subject, 'mixed'),
+            '\n[오답 클리닉 변형 재도전 퀴즈 특별 규칙]',
+            `- 정렬 기준(${sortLabel}) 상위 약점 개념들을 집중 공략하되, 기존 문제를 그대로 복사하지 말고 **수치·상황·사료·문맥을 변형한 새로운 실전 5문제**를 출제하세요.`,
+            '- 학생이 이전에 놓친 IB Markscheme 필수 키워드를 이번 문제에서 반드시 검증할 수 있도록 설계하세요.',
+          ].join('\n');
 
       const jsonFormatGuide = [
         '\n반드시 아래 JSON 객체 형식만 반환하세요(마크다운 코드블록 금지):',
@@ -1826,17 +2038,17 @@
         '    {',
         '      "id": 1,',
         '      "type": "multiple_choice 또는 short_answer",',
-        '      "paperTag": "Paper 태그",',
-        '      "commandTerm": "IB 지시어",',
+        `      "paperTag": "${isGen ? '내신 지필 / 수능 변형' : 'Paper 태그'}",`,
+        `      "commandTerm": "${isGen ? '핵심 평가 유형' : 'IB 지시어'}",`,
         '      "importance": "high 또는 medium 또는 low",',
         '      "question": "변형 재도전 문제 본문",',
-        '      "options": ["보기1", "보기2", "보기3", "보기4"],',
+        `      "options": ${isGen ? '["보기1", "보기2", "보기3", "보기4", "보기5"]' : '["보기1", "보기2", "보기3", "보기4"]'},`,
         '      "correctIndex": 0,',
         '      "correctAnswer": "정답",',
         '      "acceptableAnswers": ["허용 답안"],',
-        '      "markschemeKeywords": ["필수 영문 키워드"],',
-        '      "commandTermFeedback": "지시어 요구 수준 피드백",',
-        '      "explanation": "상세 한국어+영문 해설"',
+        `      "markschemeKeywords": ["${isGen ? '필수 채점 키워드' : '필수 영문 키워드'}"],`,
+        `      "commandTermFeedback": "${isGen ? '서술형 감점 방지 및 선지 함정 피드백' : '지시어 요구 수준 피드백'}",`,
+        `      "explanation": "${isGen ? '상세 한국어 해설' : '상세 한국어+영문 해설'}"`,
         '    }',
         '  ]',
         '}',
@@ -1855,7 +2067,7 @@
             role: 'user',
             parts: [
               {
-                text: `[과목: ${profile.fullTitle} · 우선순위: ${sortLabel}]\n\n[누적 약점 목록]\n${weaknessDigest}\n\n위 약점들을 공략하는 변형 재도전 퀴즈 5문제를 생성해 주세요.${jsonFormatGuide}`,
+                text: `[과목: ${isGen ? subjName : profile.fullTitle} · 우선순위: ${sortLabel}]\n\n[누적 약점 목록]\n${weaknessDigest}\n\n위 약점들을 공략하는 변형 재도전 퀴즈 5문제를 생성해 주세요.${jsonFormatGuide}`,
               },
             ],
           },
@@ -1889,6 +2101,68 @@
     },
 
     async askTutor(note, subject, chatHistory, userQuestion, apiKey, model, onProgress) {
+      const StorageRef = global.StudyApp && global.StudyApp.Storage;
+      const isGen = Boolean(
+        StorageRef && typeof StorageRef.getCurriculumTrack === 'function' && StorageRef.getCurriculumTrack() === 'general'
+      );
+
+      if (isGen) {
+        const subjName = subject ? `${subject.name}${subject.level ? ` (${subject.level})` : ''}` : '고교 교과';
+        const systemInstruction = [
+          `당신은 대한민국 고등학교 2022 개정 교육과정 **${subjName}** 1:1 전담 AI 튜터입니다.`,
+          '- 현재 모드는 일반과정(내신·수능·세특) 전용입니다. 절대 IB 관련 용어(IB, HL, SL, Core, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점, Markscheme, AO1/AO2/AO3)를 사용하지 마세요.',
+          '- 업로드된 교과서/수업 프린트/필기/기출 자료를 최우선 근거로 답변하고, 어느 개념·공식·지문에서 비롯된 내용인지 명확히 짚어주세요.',
+          '- 학생의 질문이나 서술형 답안 초안에 대해 내신 서술형 채점 요소(필수 키워드·조건 충족)와 4대 오답 원인(개념 부족/선지 함정/조건 누락/시간·계산 실수) 관점으로 친절하고 정확하게 피드백하세요.',
+          ...getMathLatexRules(),
+        ].join('\n');
+
+        return runWithPdfFallback(note, onProgress, async (forcePdfTextMode) => {
+          const materialParts = await buildMaterialParts(note, subject, apiKey, onProgress, {
+            forcePdfTextMode,
+          });
+          if (typeof onProgress === 'function') {
+            onProgress(
+              forcePdfTextMode
+                ? '추출된 PDF 텍스트를 참고해 AI 튜터가 답변을 작성 중입니다...'
+                : 'AI 튜터가 답변을 작성 중입니다...'
+            );
+          }
+
+          const contents = [
+            {
+              role: 'user',
+              parts: [
+                ...materialParts,
+                {
+                  text: `\n이것이 내가 지금 고교 ${subjName} 내신·수능 대비로 공부 중인 자료야. 앞으로 내가 하는 질문에 이 자료와 2022 개정 교육과정 기준으로 1:1 튜터처럼 설명해 줘.`,
+                },
+              ],
+            },
+            {
+              role: 'model',
+              parts: [{ text: `알겠습니다! 업로드해 주신 ${subjName} 학습 자료를 바탕으로 핵심 개념, 내신 서술형 포인트, 수능 연계 전략까지 꼼꼼히 도와드릴게요. 궁금한 점을 편하게 물어보세요.` }],
+            },
+          ];
+
+          const recentHistory = Array.isArray(chatHistory) ? chatHistory.slice(-10) : [];
+          for (const msg of recentHistory) {
+            contents.push({
+              role: msg.role === 'user' ? 'user' : 'model',
+              parts: [{ text: String(msg.text || '') }],
+            });
+          }
+          contents.push({ role: 'user', parts: [{ text: String(userQuestion || '') }] });
+
+          return callGemini({
+            apiKey,
+            model,
+            systemInstruction,
+            contents,
+            generationConfig: { temperature: 0.4 },
+          });
+        });
+      }
+
       const profile = resolveIBProfile(subject);
       const systemInstruction = profile.isEE
         ? [
@@ -2066,11 +2340,20 @@
       });
     },
 
-    getGeneralStrategyMatrix(subject) {
+    getGeneralStrategyMatrix(subject, genCtx) {
       const subjName = subject ? `${subject.name}${subject.level ? ` (${subject.level})` : ''}` : '일반과정 교과';
+      const domainLabel = genCtx?.domainSummaryLabel || subjName;
+      const goalLabel = genCtx?.goalInfo?.label || '내신 지필(객관식·서술형)';
+      const modeTag = genCtx?.autoDetectMode
+        ? '✨ 자동 과목 인식 ON'
+        : genCtx?.integratedMode
+          ? '🔗 다과목 통합 평가'
+          : '📌 단일 과목 고정';
+
       return {
-        badge: `일반과정 전략: ${subjName} · 내신·수능·세특 맞춤 모드`,
-        subtext: '포산고 2022 개정 교육과정 기준 · 백지 복습 · 5지선다 선지 분석 · 4대 오답 원인 클리닉 · 세특 탐구 연계',
+        badge: `일반과정 평가전략: ${domainLabel} · ${goalLabel} (${modeTag})`,
+        subtext:
+          '2022 개정 교육과정 기준 · 내신 지필 · 수행평가·세특 · 학력평가·수능 연계 · 4대 오답 원인 클리닉',
         actions: [
           {
             id: 'gen_blank_recall',
@@ -2088,13 +2371,13 @@
             id: 'gen_error_clinic',
             label: '🩺 오답 원인 클리닉 (4대 유형 처방)',
             promptFocus:
-              '이 단원에서 고교 학생들이 가장 자주 틀리는 실수 패턴을 반드시 4가지 원인 [개념 부족 / 자료 해석 / 조건 누락 / 계산 실수]으로 분류하고, 각 유형별 대표 오답 사례와 시험장 즉시 적용 체크리스트를 제시하세요.',
+              '이 단원에서 고교 학생들이 가장 자주 틀리는 실수 패턴을 반드시 4가지 원인 [개념 부족 / 선지 함정 / 조건 누락 / 시간·계산 실수]으로 분류하고, 각 유형별 대표 오답 사례와 시험장 즉시 적용 체크리스트를 제시하세요.',
           },
           {
             id: 'gen_seteuk_idea',
-            label: '🔬 탐구 보고서 · 세특(학생부) 주제 제안',
+            label: '🔬 수행평가 · 세특(학생부) 주제 설계',
             promptFocus:
-              '현재 노트의 교과 핵심 개념을 바탕으로 학생부종합전형(세특)에 기록할 수 있는 심화 탐구 보고서 주제 3가지(인문·자연·공학/의학 진로 연계)와 각 주제의 탐구 동기, 탐구 방법, 예상 결론 목차를 제안하세요.',
+              '현재 노트의 교과 핵심 개념을 바탕으로 학생부종합전형(세특)과 수행평가에 활용할 수 있는 심화 탐구 보고서 주제 3가지(진로 연계)와 각 주제의 탐구 동기, 탐구 과정, 예상 결론 및 후속 탐구 질문을 제안하세요.',
           },
         ],
       };
@@ -2187,13 +2470,34 @@
       });
     },
 
-    async runGenClinic({ apiKey, model, gradeInfo, domainInfo, goalInfo, questionOrTopic, studentAnswer }) {
+    async runGenClinic({ apiKey, model, gradeInfo, domainInfo, selectedDomains, autoDetectMode, integratedMode, goalInfo, questionOrTopic, studentAnswer }) {
       return enqueueRequest(async () => {
+        const domainList = Array.isArray(selectedDomains) && selectedDomains.length > 0 ? selectedDomains : [domainInfo];
+        const domainPool = domainList.map((d) => `${d.displayLabel || d.label}(${d.subSubjects || ''})`).join(', ');
+        const combinedCriteria = domainList.map((d) => `- [${d.displayLabel || d.label}] ${d.criteria}`).join('\n');
+
+        const subjectModeBlock = autoDetectMode
+          ? [
+              `[✨ 자동 과목 인식 모드 (기본 적용 중) — 선택된 과목 후보군: ${domainPool}]`,
+              '- 아래 입력된 문제·지문·서술형 답안의 핵심 개념, 전문 용어, 수식, 문항 형식을 분석해 선택된 후보군 중 **실제 해당하는 과목 1개**를 자동으로 판별하세요.',
+              `- 반드시 응답의 맨 첫 줄에 다음 형식을 그대로 표기하세요: > **[자동 인식 과목: 판별된 과목명 / ${goalInfo.label} 전략]**`,
+              '- 판별된 과목의 채점 기준을 적용해 아래 진단을 수행하세요.',
+            ]
+          : integratedMode
+            ? [
+                `[🔗 다과목 통합 평가 모드 — 선택된 과목군: ${domainPool}]`,
+                `- 반드시 응답의 맨 첫 줄에 다음 형식을 표기하세요: > **[다과목 통합 평가: ${domainList.map((d) => d.displayLabel || d.label).join(' · ')} / ${goalInfo.label} 전략]**`,
+                '- 선택된 과목들의 공통 논리와 융합 관점을 함께 반영해 진단하세요.',
+              ]
+            : [`[단일 과목 고정 모드]: ${domainList[0].displayLabel || domainList[0].label}`];
+
         const systemInstruction = [
-          `당신은 포산고등학교 일반과정 **${gradeInfo.label} · ${domainInfo.label}** 수석 평가 교사이자 오답 클리닉 전문가입니다.`,
-          `현재 학습 목표: **${goalInfo.label}**`,
+          `당신은 대한민국 고등학교 2022 개정 교육과정 **${gradeInfo.label}** 수석 평가 교사이자 4대 오답 원인 클리닉 전문가입니다.`,
+          '- 현재 모드는 일반과정 전용입니다. 절대 IB 관련 용어(IB, HL, SL, Core, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점, Markscheme)를 사용하지 마세요.',
+          `현재 평가 유형: **${goalInfo.label}**`,
+          ...subjectModeBlock,
           `[학년별 평가 전략]\n${gradeInfo.strategy}`,
-          `[과목군 특화 채점 기준]\n${domainInfo.criteria}`,
+          `[후보 과목군별 특화 채점 기준]\n${combinedCriteria}`,
           '',
           '[필수 출력 구조 — Markdown]',
           '1. **4대 오답 원인 정밀 진단**: 아래 4가지 중 해당하는 원인을 명확히 판정하고 근거를 제시하세요.',
@@ -2224,13 +2528,34 @@
       });
     },
 
-    async runGenRubricDesign({ apiKey, model, gradeInfo, domainInfo, goalInfo, topic, rubricText }) {
+    async runGenRubricDesign({ apiKey, model, gradeInfo, domainInfo, selectedDomains, autoDetectMode, integratedMode, goalInfo, topic, rubricText }) {
       return enqueueRequest(async () => {
+        const domainList = Array.isArray(selectedDomains) && selectedDomains.length > 0 ? selectedDomains : [domainInfo];
+        const domainPool = domainList.map((d) => `${d.displayLabel || d.label}(${d.subSubjects || ''})`).join(', ');
+        const combinedCriteria = domainList.map((d) => `- [${d.displayLabel || d.label}] ${d.criteria}`).join('\n');
+
+        const subjectModeBlock = autoDetectMode
+          ? [
+              `[✨ 자동 과목 인식 모드 (기본 적용 중) — 선택된 과목 후보군: ${domainPool}]`,
+              '- 입력된 수행평가 주제와 루브릭의 핵심 개념·용어를 분석해 선택된 후보군 중 **실제 해당하는 과목 1개**를 자동으로 판별하세요.',
+              `- 반드시 응답의 맨 첫 줄에 다음 형식을 그대로 표기하세요: > **[자동 인식 과목: 판별된 과목명 / ${goalInfo.label} 전략]**`,
+              '- 판별된 과목의 2022 개정 교육과정 성취기준과 세특 기재 원칙을 적용해 설계하세요.',
+            ]
+          : integratedMode
+            ? [
+                `[🔗 다과목 통합·융합 세특 설계 모드 — 선택된 과목군: ${domainPool}]`,
+                `- 반드시 응답의 맨 첫 줄에 다음 형식을 표기하세요: > **[다과목 융합 설계: ${domainList.map((d) => d.displayLabel || d.label).join(' + ')} / ${goalInfo.label} 전략]**`,
+                '- 선택된 여러 교과 개념을 유기적으로 융합한 심화 탐구 보고서 구조와 과목별 세특 연계 포인트를 함께 제시하세요.',
+              ]
+            : [`[단일 과목 고정 모드]: ${domainList[0].displayLabel || domainList[0].label}`];
+
         const systemInstruction = [
-          `당신은 포산고등학교 일반과정 **${gradeInfo.label} · ${domainInfo.label}** 수행평가 채점 교사이자 학생부종합전형(세특) 전문 멘토입니다.`,
-          `현재 학습 목표: **${goalInfo.label}**`,
+          `당신은 대한민국 고등학교 2022 개정 교육과정 **${gradeInfo.label}** 수행평가 채점 교사이자 학생부종합전형(세특) 전문 멘토입니다.`,
+          '- 현재 모드는 일반과정 전용입니다. 절대 IB 관련 용어(IB, HL, SL, Core, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점, Markscheme)를 사용하지 마세요.',
+          `현재 평가 유형: **${goalInfo.label}**`,
+          ...subjectModeBlock,
           `[학년별 전략]\n${gradeInfo.strategy}`,
-          `[과목군 특화 기준]\n${domainInfo.criteria}`,
+          `[후보 과목군별 특화 기준]\n${combinedCriteria}`,
           '',
           '[필수 출력 구조 — Markdown]',
           '1. **수행평가 루브릭 고배점 핵심 항목 분석**: 입력된 평가 기준(루브릭)에서 만점을 가르는 배점이 큰 핵심 항목과 감점 주의 포인트를 우선순위 표로 정리',

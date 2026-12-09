@@ -136,6 +136,30 @@
     language: 'IB Language & Literature',
   };
 
+  const GENERAL_CATEGORY_LABELS = {
+    auto: '자동 인식 (2022 개정)',
+    korean: '국어',
+    math: '수학',
+    english: '영어',
+    science: '과학탐구',
+    social: '사회탐구',
+    info_etc: '정보·기타',
+  };
+
+  function resolveGeneralCategoryLabel(subj) {
+    if (!subj) return '일반과정 교과';
+    if (subj.category && GENERAL_CATEGORY_LABELS[subj.category]) {
+      return GENERAL_CATEGORY_LABELS[subj.category];
+    }
+    const n = String(subj.name || '');
+    if (/국어|문학|독서|화법|언어와 매체/.test(n)) return '국어';
+    if (/수학|대수|미적분|확률|기하/.test(n)) return '수학';
+    if (/영어|english/i.test(n)) return '영어';
+    if (/과학|물리|화학|생명|지구/.test(n)) return '과학탐구';
+    if (/사회|한국사|세계사|지리|경제|정치|법|윤리/.test(n)) return '사회탐구';
+    return '정보·기타';
+  }
+
   const state = {
     subjects: [],
     notes: [],
@@ -585,9 +609,14 @@
     menu.innerHTML = `
       <div class="subject-switcher-list">${itemsHtml}</div>
       <div class="subject-switcher-divider"></div>
-      <button type="button" class="subject-switcher-add" data-switch-add-subject="true">
-        <span>+ 과목 설정</span>
-      </button>
+      <div class="subject-switcher-footer-actions">
+        <button type="button" class="subject-switcher-add" data-switch-bulk-add="true">
+          <span>☑️ 과목 일괄 선택</span>
+        </button>
+        <button type="button" class="subject-switcher-add" data-switch-add-subject="true">
+          <span>+ 과목 설정</span>
+        </button>
+      </div>
     `;
   }
 
@@ -643,6 +672,10 @@
   function applyCurriculumTrackUI() {
     const gen = isGeneralTrack();
 
+    document.title = gen
+      ? 'StudyMate — 내신·수능·세특 AI 학습 플랫폼'
+      : 'IB StudyMate — IB 시험 대비 AI 학습 플랫폼';
+
     const brandTitle = $('brand-title-text');
     if (brandTitle) brandTitle.textContent = 'StudyMate';
 
@@ -657,6 +690,63 @@
 
     const aiTitle = $('ai-pane-title-text');
     if (aiTitle) aiTitle.textContent = gen ? '내신·수능 AI 학습 도우미' : 'IB AI 학습 도우미';
+    const paneAiEl = $('pane-ai');
+    if (paneAiEl) paneAiEl.setAttribute('aria-label', gen ? '내신·수능 AI 학습 도우미' : 'IB AI 학습 도우미');
+
+    const quizTabLabel = $('ai-tab-label-quiz');
+    if (quizTabLabel) quizTabLabel.textContent = gen ? '내신·수능 퀴즈' : 'IB 실전 퀴즈';
+    const chatTabLabel = $('ai-tab-label-chat');
+    if (chatTabLabel) chatTabLabel.textContent = gen ? '1:1 AI 튜터' : '1:1 IB 튜터';
+
+    const advDiffBtn = document.querySelector('#pane-ai .diff-pill[data-difficulty="advanced"]');
+    if (advDiffBtn) {
+      advDiffBtn.textContent = gen ? '심화 (킬러·1등급)' : '심화 (킬러·7점)';
+    }
+
+    const unitInput = $('note-unit-input');
+    if (unitInput) {
+      unitInput.placeholder = gen
+        ? '단원 / 시험 (예: 2단원 · 중간고사)'
+        : 'Topic / Paper (예: Topic 5 · Paper 1)';
+    }
+
+    const noteTypeHelp = $('note-type-help-tip');
+    if (noteTypeHelp) {
+      noteTypeHelp.setAttribute(
+        'data-tip',
+        gen
+          ? '선택한 노트 종류(개념·내신 기출·수행평가·서술형/세특)와 과목군에 맞춰 오른쪽 AI 평가 전략이 맞춤 적용됩니다.'
+          : '선택한 노트 종류(개념·기출·IA·에세이/IO)와 과목 계열의 조합에 따라 오른쪽 AI 평가 전략군 버튼이 자동으로 맞춤 전환됩니다.'
+      );
+    }
+
+    const noteTypeMap = gen
+      ? {
+          concept: '개념·이론 정리',
+          pastpaper: '내신·기출 풀이',
+          ia: '수행평가·탐구',
+          essay_io: '서술형·세특 정리',
+        }
+      : {
+          concept: '개념·이론 정리',
+          pastpaper: '기출·문제 풀이',
+          ia: '실험·탐구 (IA)',
+          essay_io: '에세이·작품 / IO',
+        };
+    document.querySelectorAll('#note-type-chips .note-type-chip').forEach((chip) => {
+      const t = chip.dataset.noteType;
+      if (t && noteTypeMap[t]) chip.textContent = noteTypeMap[t];
+    });
+
+    const stratHelp = $('ib-strategy-help-tip');
+    if (stratHelp) {
+      stratHelp.setAttribute(
+        'data-tip',
+        gen
+          ? '2022 개정 교육과정 과목군(복수 선택 가능)과 평가 유형에 맞춘 AI 전략을 실행합니다. 과목을 2개 이상 선택하면 자동 과목 인식 모드가 기본 적용됩니다.'
+          : '과목 계열(과학·수학·인문·언어·EE)과 왼쪽 노트 종류를 조합해 IB 공식 채점 기준에 맞는 전용 AI 전략 버튼을 제공합니다.'
+      );
+    }
 
     const levelLabel = $('label-subject-level');
     const levelSelect = $('select-subject-level');
@@ -667,16 +757,65 @@
         : '<option value="HL">HL (Higher)</option><option value="SL">SL (Standard)</option><option value="Core">Core (TOK/EE)</option>';
     }
 
+    const catSelect = $('select-subject-category');
+    if (catSelect) {
+      catSelect.innerHTML = gen
+        ? [
+            '<option value="auto">자동 인식 (과목명 기반 2022 개정 교육과정 자동 분류)</option>',
+            '<option value="korean">국어 (공통국어 · 문학 · 독서와 작문 · 화법과 언어 · 주제 탐구 독서)</option>',
+            '<option value="math">수학 (공통수학 · 대수 · 미적분Ⅰ·Ⅱ · 확률과 통계 · 기하)</option>',
+            '<option value="english">영어 (공통영어 · 영어Ⅰ·Ⅱ · 영어 독해와 작문 · 심화 영어)</option>',
+            '<option value="science">과학탐구 (통합과학 · 과학탐구실험 · 물리학 · 화학 · 생명과학 · 지구과학)</option>',
+            '<option value="social">사회탐구 (통합사회 · 한국사 · 세계사 · 한국지리 · 사회와 문화 · 경제 · 정치 · 법과 사회)</option>',
+            '<option value="info_etc">정보·기타 (정보 · 제2외국어/한문 등 직접 입력)</option>',
+          ].join('')
+        : [
+            '<option value="auto">자동 인식 (과목명 기반 IB Syllabus·Paper·EE 자동 전환)</option>',
+            '<option value="ee">IB Extended Essay (EE · 소논문 전담 작성 도우미 모드)</option>',
+            '<option value="math">IB Mathematics (AA / AI · Paper 1/2 수식·증명 특화)</option>',
+            '<option value="science">IB Sciences (Physics / Chemistry / Biology · 실험·단위·플래시카드)</option>',
+            '<option value="humanities">IB Individuals &amp; Societies (History / Economics · OPVL·Historiography)</option>',
+            '<option value="language">IB Language &amp; Literature (English / Korean · Paper 1 지문분석)</option>',
+          ].join('');
+    }
+
+    const catHint = $('subject-category-hint');
+    if (catHint) {
+      catHint.innerHTML = gen
+        ? '새로운 과목(예: 정보, 일본어, 한문 등)을 추가해도 <strong>자동 인식</strong>을 선택하면 AI가 2022 개정 교육과정 평가 기준에 맞춰 프롬프트를 자동 전환합니다.'
+        : '새로운 과목(예: Biology, Economics, TOK, Psychology)을 추가해도 <strong>자동 인식</strong>을 선택하면 AI가 해당 IB 과목의 평가 기준에 맞춰 프롬프트를 자동 전환합니다.';
+    }
+
+    const subjListLabel = $('subject-list-label');
+    if (subjListLabel) {
+      subjListLabel.textContent = gen ? '등록된 일반과정 과목 목록' : '등록된 IB 과목 목록';
+    }
+    const subjFormHeading = $('subject-form-heading');
+    if (subjFormHeading && !state.editingSubjectId) {
+      subjFormHeading.textContent = gen ? '+ 새 일반과정 과목 추가' : '+ 새 IB 과목 추가';
+    }
+    const subjNameInput = $('input-subject-name');
+    if (subjNameInput) {
+      subjNameInput.placeholder = gen
+        ? '예: 공통국어, 대수, 물리학, 경제, 정보'
+        : '예: EE, Extended Essay, Biology, Economics, TOK';
+    }
+
     const presetsLabel = $('subject-presets-label');
     if (presetsLabel) {
       presetsLabel.textContent = gen
-        ? '포산고 2022 개정 교육과정 기본 과목 (공통 6 · 선택 18 + 직접 입력)'
+        ? '2022 개정 교육과정 일반과정 기본 과목 (학년별 선택 + 직접 입력)'
         : '기본 IB 과목 빠른 선택 (9종 + 직접 입력)';
     }
 
     const subjModalTitle = $('subject-modal-title');
     if (subjModalTitle) {
       subjModalTitle.textContent = gen ? '일반과정 과목 설정 (추가 · 수정 · 삭제)' : 'IB 과목 설정 (추가 · 수정 · 삭제)';
+    }
+
+    const settingsTitle = $('settings-modal-title');
+    if (settingsTitle) {
+      settingsTitle.textContent = gen ? '통합 설정 (StudyMate)' : '통합 설정 (StudyMate IB)';
     }
 
     const scoreTitle = $('score-calc-modal-title');
@@ -781,12 +920,112 @@
     if (!activeSubject) return;
     const note = getActiveNote();
     const noteType = ensureNoteType(note);
-    const matrix = isGeneralTrack()
-      ? Gemini.getGeneralStrategyMatrix(activeSubject)
+    const gen = isGeneralTrack();
+    const GenStrat = global.StudyApp && global.StudyApp.GenStrategy;
+    const genCtx = gen && GenStrat ? GenStrat.getSelectionContext() : null;
+    const matrix = gen
+      ? Gemini.getGeneralStrategyMatrix(activeSubject, genCtx)
       : Gemini.getStrategyMatrix(activeSubject, noteType);
 
     $('ib-strategy-badge').textContent = matrix.badgeLabel || matrix.badge || '';
     $('ib-strategy-text').textContent = matrix.subtext || '';
+
+    // General Track inline multi-select subject group & evaluation type picker
+    const inlinePicker = $('gen-inline-strategy-picker');
+    if (inlinePicker) {
+      if (!gen || !GenStrat || !genCtx) {
+        inlinePicker.classList.add('hidden');
+        inlinePicker.innerHTML = '';
+      } else {
+        const st = genCtx.state;
+        const domainChips = Object.values(GenStrat.DOMAIN_SPECS)
+          .map((dom) => {
+            const checked = st.selectedDomains.includes(dom.id);
+            return `
+              <button type="button" class="gen-inline-chip ${checked ? 'active' : ''}" data-inline-gen-domain="${dom.id}" aria-pressed="${checked}" title="${Markdown.escapeHtml(dom.subSubjects)}">
+                <span class="gen-chip-check" aria-hidden="true">${checked ? '✓' : '+'}</span>
+                <span>${Markdown.escapeHtml(dom.label)}</span>
+              </button>
+            `;
+          })
+          .join('');
+
+        const goalChips = Object.values(GenStrat.GOAL_SPECS)
+          .map((g) => {
+            const active = st.goal === g.id;
+            return `
+              <button type="button" class="gen-inline-chip goal ${active ? 'active' : ''}" data-inline-gen-goal="${g.id}" aria-pressed="${active}">
+                ${Markdown.escapeHtml(g.label)}
+              </button>
+            `;
+          })
+          .join('');
+
+        const hasInfoEtc = st.selectedDomains.includes('info_etc');
+        const autoBarHtml = genCtx.isMulti
+          ? `
+            <div class="gen-inline-autodetect ${genCtx.autoDetectMode ? 'is-auto' : 'is-integrated'}">
+              <span class="gen-inline-autodetect-label">
+                ${genCtx.autoDetectMode ? '✨ 자동 과목 인식 모드 (기본 적용 중)' : '🔗 다과목 통합 · 융합 평가 모드'}
+              </span>
+              <label class="gen-autodetect-toggle compact">
+                <input id="chk-inline-gen-autodetect" type="checkbox" ${genCtx.autoDetectMode ? 'checked' : ''} />
+                <span>자동 인식</span>
+              </label>
+            </div>
+          `
+          : '';
+
+        inlinePicker.classList.remove('hidden');
+        inlinePicker.innerHTML = `
+          <div class="gen-inline-row">
+            <span class="gen-inline-label">과목군 <small>(복수)</small></span>
+            <div class="gen-inline-chips">${domainChips}</div>
+          </div>
+          ${
+            hasInfoEtc
+              ? `
+            <div class="gen-inline-row">
+              <span class="gen-inline-label">직접입력</span>
+              <input id="input-inline-gen-custom" type="text" class="form-input gen-inline-custom-input" placeholder="정보, 제2외국어, 한문 등 직접 입력" value="${Markdown.escapeHtml(st.customSubject)}" />
+            </div>
+          `
+              : ''
+          }
+          <div class="gen-inline-row">
+            <span class="gen-inline-label">평가유형</span>
+            <div class="gen-inline-chips">${goalChips}</div>
+          </div>
+          ${autoBarHtml}
+        `;
+
+        inlinePicker.querySelectorAll('[data-inline-gen-domain]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            GenStrat.toggleDomainSelection(btn.dataset.inlineGenDomain);
+            renderStrategyBanner();
+          });
+        });
+        inlinePicker.querySelectorAll('[data-inline-gen-goal]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            Storage.saveGenStrategyData({ goal: btn.dataset.inlineGenGoal });
+            renderStrategyBanner();
+          });
+        });
+        const inlineAutoChk = $('chk-inline-gen-autodetect');
+        if (inlineAutoChk) {
+          inlineAutoChk.addEventListener('change', () => {
+            GenStrat.setAutoDetectMode(inlineAutoChk.checked);
+            renderStrategyBanner();
+          });
+        }
+        const inlineCustom = $('input-inline-gen-custom');
+        if (inlineCustom) {
+          inlineCustom.addEventListener('input', () => {
+            Storage.saveGenStrategyData({ customSubject: inlineCustom.value });
+          });
+        }
+      }
+    }
 
     const actionsEl = $('ib-strategy-actions');
     if (!actionsEl) return;
@@ -1010,12 +1249,15 @@
     const paneAi = $('pane-ai');
 
     if (!activeSubject) {
+      const gen = isGeneralTrack();
       emptyEl.classList.remove('hidden');
       paneMaterial.classList.add('hidden');
       paneAi.classList.add('hidden');
-      $('empty-subject-title').textContent = '등록된 IB 과목이 없습니다';
-      $('empty-subject-desc').textContent = '과목 관리에서 Mathematics AA HL, Physics, History 등 원하는 IB 과목을 추가해 학습을 시작하세요.';
-      $('btn-empty-new-note').textContent = '+ IB 과목 추가하기';
+      $('empty-subject-title').textContent = gen ? '등록된 과목이 없습니다' : '등록된 IB 과목이 없습니다';
+      $('empty-subject-desc').textContent = gen
+        ? '왼쪽 [☑️ 과목 일괄 선택] 또는 [과목 설정]에서 원하는 교과목을 추가해 학습을 시작하세요.'
+        : '과목 설정에서 Mathematics AA HL, Physics, History 등 원하는 IB 과목을 추가해 학습을 시작하세요.';
+      $('btn-empty-new-note').textContent = gen ? '+ 과목 추가하기' : '+ IB 과목 추가하기';
       return;
     }
 
@@ -1024,13 +1266,18 @@
       paneMaterial.classList.add('hidden');
       paneAi.classList.add('hidden');
       const hasNotes = getSubjectNotes(activeSubject.id).length > 0;
+      const gen = isGeneralTrack();
       if (hasNotes) {
         $('empty-subject-title').textContent = '학습할 노트를 선택해 주세요';
-        $('empty-subject-desc').textContent = `왼쪽 ${formatSubjectDisplay(activeSubject)} 목록에서 노트를 클릭해 열람하거나, 새 학습 노트를 만들어 IB AI 학습을 시작해 보세요.`;
+        $('empty-subject-desc').textContent = gen
+          ? `왼쪽 ${formatSubjectDisplay(activeSubject)} 목록에서 노트를 클릭해 열람하거나, 새 학습 노트를 만들어 내신·수능 AI 학습을 시작해 보세요.`
+          : `왼쪽 ${formatSubjectDisplay(activeSubject)} 목록에서 노트를 클릭해 열람하거나, 새 학습 노트를 만들어 IB AI 학습을 시작해 보세요.`;
         $('btn-empty-new-note').textContent = '+ 새 학습 노트 만들기';
       } else {
         $('empty-subject-title').textContent = `아직 등록된 ${formatSubjectDisplay(activeSubject)} 노트가 없습니다`;
-        $('empty-subject-desc').textContent = '영문 교재, 슬라이드, 워크시트, 기출문제(PDF/이미지/텍스트)를 업로드하고 IB 평가 기준에 맞춘 AI 학습을 시작해 보세요.';
+        $('empty-subject-desc').textContent = gen
+          ? '교과서, 수업 프린트, 기출문제(PDF/이미지/텍스트)를 업로드하고 2022 개정 교육과정 맞춤 AI 학습을 시작해 보세요.'
+          : '영문 교재, 슬라이드, 워크시트, 기출문제(PDF/이미지/텍스트)를 업로드하고 IB 평가 기준에 맞춘 AI 학습을 시작해 보세요.';
         $('btn-empty-new-note').textContent = '+ 첫 학습 노트 만들기';
       }
       return;
@@ -1382,6 +1629,14 @@
       : '';
 
     if (!note.summary || !note.summary.content) {
+      const gen = isGeneralTrack();
+      const summaryHeading = gen
+        ? `${formatSubjectDisplay(subject)} 맞춤 핵심 요약`
+        : `IB ${profile.fullTitle} 맞춤 핵심 요약`;
+      const summaryDesc = gen
+        ? '2022 개정 교육과정 기준으로 교과 핵심 개념, 필수 공식, 내신 서술형·수능 출제 포인트를 한눈에 구조화합니다.'
+        : `${profile.strategySummary}. 영문 전문 용어와 IB Command Terms를 한국어 해설과 함께 구조화합니다.`;
+      const summaryBtnLabel = gen ? '핵심 내용 요약 생성하기' : 'IB 핵심 내용 요약 생성하기';
       container.innerHTML = `
         <div class="pane-scroll">
           ${errorBannerHtml}
@@ -1389,10 +1644,10 @@
             <div class="ai-empty-icon">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
             </div>
-            <h3>IB ${Markdown.escapeHtml(profile.fullTitle)} 맞춤 핵심 요약</h3>
-            <p>${Markdown.escapeHtml(profile.strategySummary)}. 영문 전문 용어와 IB Command Terms를 한국어 해설과 함께 구조화합니다.</p>
+            <h3>${Markdown.escapeHtml(summaryHeading)}</h3>
+            <p>${Markdown.escapeHtml(summaryDesc)}</p>
             <button id="btn-generate-summary" class="btn btn-primary" type="button" style="margin-top: 6px;">
-              IB 핵심 내용 요약 생성하기
+              ${summaryBtnLabel}
             </button>
           </div>
         </div>
@@ -1443,6 +1698,7 @@
   }
 
   function renderQuizPanel(container, note, subject) {
+    const gen = isGeneralTrack();
     const profile = Gemini.resolveIBProfile(subject);
 
     if (state.loading.quiz) {
@@ -1451,8 +1707,8 @@
           <div class="loading-card">
             <div class="spinner"></div>
             <div>
-              <strong>IB ${Markdown.escapeHtml(profile.fullTitle)} 기출 스타일 실전 퀴즈 5문제를 출제 중이에요...</strong>
-              <p id="ai-loading-status" style="margin: 6px 0 0; font-size: 13px; color: var(--text-muted);">${Markdown.escapeHtml(state.loading.statusText || 'IB Command Terms와 Markscheme 기준 해설을 함께 준비하고 있습니다.')}</p>
+              <strong>${gen ? `${Markdown.escapeHtml(formatSubjectDisplay(subject))} 내신·수능 실전 퀴즈 5문제를 출제 중이에요...` : `IB ${Markdown.escapeHtml(profile.fullTitle)} 기출 스타일 실전 퀴즈 5문제를 출제 중이에요...`}</strong>
+              <p id="ai-loading-status" style="margin: 6px 0 0; font-size: 13px; color: var(--text-muted);">${Markdown.escapeHtml(state.loading.statusText || (gen ? '2022 개정 교육과정 성취기준과 선지별 정오답 해설을 함께 준비하고 있습니다.' : 'IB Command Terms와 Markscheme 기준 해설을 함께 준비하고 있습니다.'))}</p>
             </div>
           </div>
         </div>
@@ -1460,7 +1716,15 @@
       return;
     }
 
-    const modeSelector = `
+    const modeSelector = gen
+      ? `
+      <select id="quiz-mode-select" class="quiz-type-select" aria-label="퀴즈 유형 선택">
+        <option value="mixed" ${state.quizMode === 'mixed' ? 'selected' : ''}>혼합 5문제 (객관식 3 + 서답형 2)</option>
+        <option value="mc" ${state.quizMode === 'mc' ? 'selected' : ''}>객관식 5문제 (5지선다)</option>
+        <option value="short" ${state.quizMode === 'short' ? 'selected' : ''}>단답 · 서술형 5문제</option>
+      </select>
+    `
+      : `
       <select id="quiz-mode-select" class="quiz-type-select" aria-label="퀴즈 유형 선택">
         <option value="mixed" ${state.quizMode === 'mixed' ? 'selected' : ''}>혼합 5문제 (Paper 1 객관식3 + Paper 2 단답2)</option>
         <option value="mc" ${state.quizMode === 'mc' ? 'selected' : ''}>Paper 1 객관식 5문제</option>
@@ -1481,11 +1745,11 @@
             <div class="ai-empty-icon">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             </div>
-            <h3>IB ${Markdown.escapeHtml(profile.fullTitle)} 실전 퀴즈 5문제</h3>
-            <p>${Markdown.escapeHtml(profile.strategySummary)}. IB Command Terms와 Markscheme 기준 해설이 제공됩니다.</p>
+            <h3>${gen ? `${Markdown.escapeHtml(formatSubjectDisplay(subject))} 내신·수능 실전 퀴즈 5문제` : `IB ${Markdown.escapeHtml(profile.fullTitle)} 실전 퀴즈 5문제`}</h3>
+            <p>${gen ? '2022 개정 교육과정 출제 경향에 맞춰 5지선다 정오답 근거와 서술형 채점 키워드 해설을 제공합니다.' : `${Markdown.escapeHtml(profile.strategySummary)}. IB Command Terms와 Markscheme 기준 해설이 제공됩니다.`}</p>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px;">
               ${modeSelector}
-              <button id="btn-generate-quiz" class="btn btn-primary" type="button">IB 실전 퀴즈 생성</button>
+              <button id="btn-generate-quiz" class="btn btn-primary" type="button">${gen ? '실전 퀴즈 생성' : 'IB 실전 퀴즈 생성'}</button>
             </div>
           </div>
         </div>
@@ -1501,7 +1765,7 @@
       scoreBannerHtml = `
         <div class="quiz-score-banner">
           <div>
-            <div style="font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 2px;">IB 실전 채점 결과</div>
+            <div style="font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 2px;">${gen ? '실전 채점 결과' : 'IB 실전 채점 결과'}</div>
             <div class="quiz-score-value">${correctCount} / ${total} 정답 <span style="font-size: 15px; font-weight: 600;">(${pct}점)</span></div>
           </div>
           <button id="btn-retry-quiz" class="btn btn-secondary btn-sm" type="button">다시 풀기</button>
@@ -1788,8 +2052,11 @@
 
   function renderSubjectManagerList() {
     const listEl = $('subject-manager-list');
+    const gen = isGeneralTrack();
+    updateBulkDeleteBar();
+
     if (state.subjects.length === 0) {
-      listEl.innerHTML = `<div style="padding: 14px; text-align: center; font-size: 13px; color: var(--text-muted); border: 1px dashed var(--border-default); border-radius: var(--radius-sm);">등록된 과목이 없습니다. 아래에서 새 IB 과목을 추가해 보세요.</div>`;
+      listEl.innerHTML = `<div style="padding: 14px; text-align: center; font-size: 13px; color: var(--text-muted); border: 1px dashed var(--border-default); border-radius: var(--radius-sm);">등록된 과목이 없습니다. 아래에서 새 ${gen ? '일반과정' : 'IB'} 과목을 추가하거나 [☑️ 과목 일괄 선택]을 이용해 보세요.</div>`;
       return;
     }
 
@@ -1797,14 +2064,26 @@
       .map((subj, idx) => {
         const noteCount = state.notes.filter((n) => n.subject === subj.id).length;
         const isEditing = state.editingSubjectId === subj.id;
-        const profile = Gemini.resolveIBProfile(subj);
-        const catText = subj.category === 'auto' ? `자동 인식 → ${profile.groupLabel}` : CATEGORY_LABELS[subj.category] || profile.groupLabel;
+        let catText = '';
+        if (gen) {
+          const resolvedGen = resolveGeneralCategoryLabel(subj);
+          catText = subj.category === 'auto' ? `자동 인식 → ${resolvedGen}` : resolvedGen;
+        } else {
+          const profile = Gemini.resolveIBProfile(subj);
+          catText = subj.category === 'auto' ? `자동 인식 → ${profile.groupLabel}` : CATEGORY_LABELS[subj.category] || profile.groupLabel;
+        }
         const bgHex = getSubjectBgHex(subj);
         const fgHex = getContrastTextColor(bgHex);
+        const isBulkChecked = bulkDeleteSelectedIds.has(subj.id);
 
         return `
-          <div class="subject-manager-item ${isEditing ? 'editing' : ''}">
+          <div class="subject-manager-item ${isEditing ? 'editing' : ''} ${bulkDeleteMode && isBulkChecked ? 'bulk-selected' : ''}">
             <div class="subject-manager-info">
+              ${
+                bulkDeleteMode
+                  ? `<input type="checkbox" class="bulk-del-checkbox" data-bulk-del-id="${Markdown.escapeHtml(subj.id)}" ${isBulkChecked ? 'checked' : ''} aria-label="${Markdown.escapeHtml(subj.name)} 삭제 선택" />`
+                  : ''
+              }
               <span class="subject-dot" style="background: ${bgHex}; width: 12px; height: 12px;"></span>
               <div style="min-width: 0;">
                 <div class="subject-manager-name">
@@ -1814,12 +2093,18 @@
                 <div class="subject-manager-meta">${Markdown.escapeHtml(catText)} · 노트 ${noteCount}개</div>
               </div>
             </div>
+            ${
+              bulkDeleteMode
+                ? ''
+                : `
             <div class="subject-manager-actions">
               <button type="button" class="subject-move-btn" data-move-subject-up="${Markdown.escapeHtml(subj.id)}" title="앞으로 이동" aria-label="앞으로 이동" ${idx === 0 ? 'disabled' : ''}>▲</button>
               <button type="button" class="subject-move-btn" data-move-subject-down="${Markdown.escapeHtml(subj.id)}" title="뒤로 이동" aria-label="뒤로 이동" ${idx === state.subjects.length - 1 ? 'disabled' : ''}>▼</button>
               <button type="button" class="btn btn-secondary btn-sm" data-edit-subject="${Markdown.escapeHtml(subj.id)}">수정</button>
               <button type="button" class="btn btn-danger btn-sm" data-delete-subject="${Markdown.escapeHtml(subj.id)}">삭제</button>
             </div>
+            `
+            }
           </div>
         `;
       })
@@ -1839,55 +2124,78 @@
   ];
 
   const GENERAL_GRADE1_PRESETS = [
-    { name: '공통국어', category: 'language', bgColor: '#e11d48', level: '공통', grade: '1' },
+    { name: '공통국어', category: 'korean', bgColor: '#e11d48', level: '공통', grade: '1' },
     { name: '공통수학', category: 'math', bgColor: '#059669', level: '공통', grade: '1' },
-    { name: '공통영어', category: 'language', bgColor: '#6366f1', level: '공통', grade: '1' },
-    { name: '통합사회', category: 'humanities', bgColor: '#d97706', level: '공통', grade: '1' },
+    { name: '공통영어', category: 'english', bgColor: '#6366f1', level: '공통', grade: '1' },
+    { name: '통합사회', category: 'social', bgColor: '#d97706', level: '공통', grade: '1' },
     { name: '통합과학', category: 'science', bgColor: '#2563eb', level: '공통', grade: '1' },
-    { name: '한국사', category: 'humanities', bgColor: '#7c3aed', level: '공통', grade: '1' },
+    { name: '과학탐구실험', category: 'science', bgColor: '#0284c7', level: '공통', grade: '1' },
+    { name: '한국사', category: 'social', bgColor: '#7c3aed', level: '공통', grade: '1' },
+    { name: '정보', category: 'info_etc', bgColor: '#0d9488', level: '공통', grade: '1' },
   ];
 
   const GENERAL_GRADE2_PRESETS = [
-    { name: '문학', category: 'language', bgColor: '#e11d48', level: '일반선택', grade: '2' },
-    { name: '독서와 작문', category: 'language', bgColor: '#db2777', level: '일반선택', grade: '2' },
-    { name: '화법과 언어', category: 'language', bgColor: '#f43f5e', level: '일반선택', grade: '2' },
+    { name: '문학', category: 'korean', bgColor: '#e11d48', level: '일반선택', grade: '2' },
+    { name: '독서와 작문', category: 'korean', bgColor: '#db2777', level: '일반선택', grade: '2' },
+    { name: '화법과 언어', category: 'korean', bgColor: '#f43f5e', level: '일반선택', grade: '2' },
+    { name: '주제 탐구 독서', category: 'korean', bgColor: '#be123c', level: '진로선택', grade: '2' },
     { name: '대수', category: 'math', bgColor: '#059669', level: '일반선택', grade: '2' },
     { name: '미적분Ⅰ', category: 'math', bgColor: '#10b981', level: '일반선택', grade: '2' },
-    { name: '영어Ⅰ', category: 'language', bgColor: '#6366f1', level: '일반선택', grade: '2' },
-    { name: '영어Ⅱ', category: 'language', bgColor: '#4f46e5', level: '일반선택', grade: '2' },
+    { name: '영어Ⅰ', category: 'english', bgColor: '#6366f1', level: '일반선택', grade: '2' },
+    { name: '영어Ⅱ', category: 'english', bgColor: '#4f46e5', level: '일반선택', grade: '2' },
     { name: '물리학', category: 'science', bgColor: '#2563eb', level: '일반선택', grade: '2' },
     { name: '화학', category: 'science', bgColor: '#0891b2', level: '일반선택', grade: '2' },
     { name: '생명과학', category: 'science', bgColor: '#16a34a', level: '일반선택', grade: '2' },
     { name: '지구과학', category: 'science', bgColor: '#0284c7', level: '일반선택', grade: '2' },
-    { name: '경제', category: 'humanities', bgColor: '#ea580c', level: '일반선택', grade: '2' },
-    { name: '정치', category: 'humanities', bgColor: '#d97706', level: '일반선택', grade: '2' },
-    { name: '사회와 문화', category: 'humanities', bgColor: '#ca8a04', level: '일반선택', grade: '2' },
-    { name: '세계사', category: 'humanities', bgColor: '#9333ea', level: '일반선택', grade: '2' },
+    { name: '경제', category: 'social', bgColor: '#ea580c', level: '일반선택', grade: '2' },
+    { name: '정치', category: 'social', bgColor: '#d97706', level: '일반선택', grade: '2' },
+    { name: '법과 사회', category: 'social', bgColor: '#b45309', level: '진로선택', grade: '2' },
+    { name: '사회와 문화', category: 'social', bgColor: '#ca8a04', level: '일반선택', grade: '2' },
+    { name: '세계사', category: 'social', bgColor: '#9333ea', level: '일반선택', grade: '2' },
   ];
 
   const GENERAL_GRADE3_PRESETS = [
-    { name: '화법과 작문', category: 'language', bgColor: '#e11d48', level: '진로선택', grade: '3' },
-    { name: '언어와 매체', category: 'language', bgColor: '#be123c', level: '진로선택', grade: '3' },
+    { name: '화법과 작문', category: 'korean', bgColor: '#e11d48', level: '진로선택', grade: '3' },
+    { name: '언어와 매체', category: 'korean', bgColor: '#be123c', level: '진로선택', grade: '3' },
     { name: '미적분', category: 'math', bgColor: '#059669', level: '진로선택', grade: '3' },
     { name: '미적분Ⅱ', category: 'math', bgColor: '#047857', level: '진로선택', grade: '3' },
     { name: '확률과 통계', category: 'math', bgColor: '#0d9488', level: '일반선택', grade: '3' },
     { name: '기하', category: 'math', bgColor: '#0f766e', level: '진로선택', grade: '3' },
-    { name: '영어 독해와 작문', category: 'language', bgColor: '#6366f1', level: '진로선택', grade: '3' },
-    { name: '심화 영어', category: 'language', bgColor: '#4338ca', level: '진로선택', grade: '3' },
+    { name: '영어 독해와 작문', category: 'english', bgColor: '#6366f1', level: '진로선택', grade: '3' },
+    { name: '심화 영어', category: 'english', bgColor: '#4338ca', level: '진로선택', grade: '3' },
     { name: '물리학Ⅱ', category: 'science', bgColor: '#1d4ed8', level: '진로선택', grade: '3' },
     { name: '화학Ⅱ', category: 'science', bgColor: '#0e7490', level: '진로선택', grade: '3' },
     { name: '생명과학Ⅱ', category: 'science', bgColor: '#15803d', level: '진로선택', grade: '3' },
     { name: '지구과학Ⅱ', category: 'science', bgColor: '#0369a1', level: '진로선택', grade: '3' },
-    { name: '생활과 윤리', category: 'humanities', bgColor: '#d97706', level: '일반선택', grade: '3' },
-    { name: '윤리와 사상', category: 'humanities', bgColor: '#b45309', level: '일반선택', grade: '3' },
-    { name: '한국지리', category: 'humanities', bgColor: '#ca8a04', level: '일반선택', grade: '3' },
-    { name: '세계지리', category: 'humanities', bgColor: '#a16207', level: '일반선택', grade: '3' },
-    { name: '사회·문화', category: 'humanities', bgColor: '#ea580c', level: '일반선택', grade: '3' },
-    { name: '정치와 법', category: 'humanities', bgColor: '#c2410c', level: '일반선택', grade: '3' },
-    { name: '경제 (수능)', category: 'humanities', bgColor: '#9a3412', level: '일반선택', grade: '3' },
+    { name: '생활과 윤리', category: 'social', bgColor: '#d97706', level: '일반선택', grade: '3' },
+    { name: '윤리와 사상', category: 'social', bgColor: '#b45309', level: '일반선택', grade: '3' },
+    { name: '한국지리', category: 'social', bgColor: '#ca8a04', level: '일반선택', grade: '3' },
+    { name: '세계지리', category: 'social', bgColor: '#a16207', level: '일반선택', grade: '3' },
+    { name: '사회·문화', category: 'social', bgColor: '#ea580c', level: '일반선택', grade: '3' },
+    { name: '정치와 법', category: 'social', bgColor: '#c2410c', level: '일반선택', grade: '3' },
+    { name: '경제 (수능)', category: 'social', bgColor: '#9a3412', level: '일반선택', grade: '3' },
   ];
 
-  let activePresetGradeFilter = 'all'; // 'all' | '1' | '2' | '3'
+  let activePresetGradeFilter = 'all'; // 'all' | 'korean' | 'math' | 'english' | 'social' | 'science' | 'etc'
+  let bulkDeleteMode = false;
+  let bulkDeleteSelectedIds = new Set();
+  let bulkAddActiveTab = 'all';
+  let bulkAddSearchQuery = '';
+  let bulkAddSelectedNames = new Set();
+
+  function getGeneralCatalogList() {
+    if (SampleData && Array.isArray(SampleData.GENERAL_CURRICULUM_CATALOG)) {
+      return SampleData.GENERAL_CURRICULUM_CATALOG;
+    }
+    return [...GENERAL_GRADE1_PRESETS, ...GENERAL_GRADE2_PRESETS, ...GENERAL_GRADE3_PRESETS];
+  }
+
+  function getGeneralGroupList() {
+    if (SampleData && Array.isArray(SampleData.GENERAL_CURRICULUM_GROUPS)) {
+      return SampleData.GENERAL_CURRICULUM_GROUPS;
+    }
+    return [{ id: 'all', label: '전체' }];
+  }
 
   function renderSubjectPresetChips(selectedName, isCustomMode) {
     const container = $('subject-preset-chips');
@@ -1911,33 +2219,39 @@
       `;
     };
 
-    const allPresets = gen
-      ? [...GENERAL_GRADE1_PRESETS, ...GENERAL_GRADE2_PRESETS, ...GENERAL_GRADE3_PRESETS]
-      : DEFAULT_SUBJECT_PRESETS;
+    const allPresets = gen ? getGeneralCatalogList() : DEFAULT_SUBJECT_PRESETS;
     const matchedPreset = !isCustomMode && allPresets.some((p) => p.name === selectedName);
     const customActive = isCustomMode || (Boolean(selectedName) && !matchedPreset);
 
     if (gen) {
+      const groups = getGeneralGroupList();
+      if (!groups.some((g) => g.id === activePresetGradeFilter)) {
+        activePresetGradeFilter = 'korean';
+      }
       const filterTabsHtml = `
-        <div class="preset-grade-tabs" role="tablist" aria-label="학년별 과목 필터">
-          <button type="button" class="preset-grade-tab ${activePresetGradeFilter === 'all' ? 'active' : ''}" data-preset-grade="all">전체</button>
-          <button type="button" class="preset-grade-tab ${activePresetGradeFilter === '1' ? 'active' : ''}" data-preset-grade="1">1학년 (공통)</button>
-          <button type="button" class="preset-grade-tab ${activePresetGradeFilter === '2' ? 'active' : ''}" data-preset-grade="2">2학년 (선택)</button>
-          <button type="button" class="preset-grade-tab ${activePresetGradeFilter === '3' ? 'active' : ''}" data-preset-grade="3">3학년 (수능·심화)</button>
+        <div class="preset-grade-tabs" role="tablist" aria-label="교과군별 과목 필터">
+          ${groups
+            .map(
+              (g) => `
+            <button type="button" class="preset-grade-tab ${activePresetGradeFilter === g.id ? 'active' : ''}" data-preset-grade="${g.id}">${Markdown.escapeHtml(g.label)}</button>
+          `
+            )
+            .join('')}
         </div>
       `;
-      const show1 = activePresetGradeFilter === 'all' || activePresetGradeFilter === '1';
-      const show2 = activePresetGradeFilter === 'all' || activePresetGradeFilter === '2';
-      const show3 = activePresetGradeFilter === 'all' || activePresetGradeFilter === '3';
+      const visibleItems =
+        activePresetGradeFilter === 'all'
+          ? allPresets
+          : allPresets.filter((p) => p.group === activePresetGradeFilter);
 
       container.innerHTML = `
         ${filterTabsHtml}
-        ${show1 ? `<div class="preset-group-heading">1학년 공통 과목 (${GENERAL_GRADE1_PRESETS.length})</div>${GENERAL_GRADE1_PRESETS.map(renderChip).join('')}` : ''}
-        ${show2 ? `<div class="preset-group-heading">2학년 주요 선택 (${GENERAL_GRADE2_PRESETS.length})</div>${GENERAL_GRADE2_PRESETS.map(renderChip).join('')}` : ''}
-        ${show3 ? `<div class="preset-group-heading">3학년 수능 · 진로 선택 (${GENERAL_GRADE3_PRESETS.length})</div>${GENERAL_GRADE3_PRESETS.map(renderChip).join('')}` : ''}
-        <button type="button" class="subject-preset-chip custom ${customActive ? 'active' : ''}" data-preset-custom="true">
-          <span>✎ 직접 입력</span>
-        </button>
+        <div class="preset-chips-scroll-box">
+          ${visibleItems.map(renderChip).join('')}
+          <button type="button" class="subject-preset-chip custom ${customActive ? 'active' : ''}" data-preset-custom="true">
+            <span>✎ 직접 입력</span>
+          </button>
+        </div>
       `;
     } else {
       container.innerHTML = `
@@ -1949,14 +2263,244 @@
     }
   }
 
+  // =========================================================================
+  // Bulk Subject Select & Add Modal + Bulk Delete Mode
+  // =========================================================================
+  function getBulkAddCatalog() {
+    if (isGeneralTrack()) {
+      return getGeneralCatalogList();
+    }
+    return DEFAULT_SUBJECT_PRESETS.map((p) => ({
+      ...p,
+      group: p.category || 'all',
+    }));
+  }
+
+  function getBulkAddGroups() {
+    if (isGeneralTrack()) {
+      return getGeneralGroupList();
+    }
+    return [{ id: 'all', label: '전체 IB 기본 과목' }];
+  }
+
+  function getFilteredBulkCatalog() {
+    const catalog = getBulkAddCatalog();
+    const q = bulkAddSearchQuery.trim().toLowerCase();
+    return catalog.filter((item) => {
+      if (bulkAddActiveTab !== 'all' && item.group !== bulkAddActiveTab) return false;
+      if (q && !item.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+
+  function openBulkSubjectModal() {
+    bulkAddActiveTab = 'all';
+    bulkAddSearchQuery = '';
+    bulkAddSelectedNames = new Set();
+    const searchEl = $('bulk-subject-search');
+    if (searchEl) searchEl.value = '';
+    const subEl = $('bulk-subject-modal-sub');
+    if (subEl) {
+      subEl.textContent = isGeneralTrack()
+        ? `전체 ${getBulkAddCatalog().length}개 교육과정 과목 중 원하는 과목을 한꺼번에 체크해 추가하세요.`
+        : '원하는 IB 기본 과목을 한꺼번에 체크해 추가하세요.';
+    }
+    renderBulkSubjectModal();
+    openModal('bulk-subject-modal');
+  }
+
+  function renderBulkSubjectModal() {
+    const tabsEl = $('bulk-subject-tabs');
+    const gridEl = $('bulk-subject-grid');
+    const infoEl = $('bulk-subject-selected-info');
+    const submitBtn = $('btn-bulk-add-submit');
+    if (!tabsEl || !gridEl) return;
+
+    const catalog = getBulkAddCatalog();
+    const groups = getBulkAddGroups();
+    const existingNames = new Set(state.subjects.map((s) => String(s.name || '').trim().toLowerCase()));
+
+    tabsEl.innerHTML = groups
+      .map((g) => {
+        const cnt = g.id === 'all' ? catalog.length : catalog.filter((c) => c.group === g.id).length;
+        return `
+          <button type="button" class="bulk-tab-btn ${bulkAddActiveTab === g.id ? 'active' : ''}" data-bulk-tab="${g.id}" role="tab" aria-selected="${bulkAddActiveTab === g.id}">
+            ${Markdown.escapeHtml(g.label)} <span class="bulk-tab-cnt">${cnt}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    const filtered = getFilteredBulkCatalog();
+    if (filtered.length === 0) {
+      gridEl.innerHTML = `<div class="bulk-empty-msg">검색 조건에 맞는 과목이 없습니다.</div>`;
+    } else {
+      gridEl.innerHTML = filtered
+        .map((item) => {
+          const alreadyExists = existingNames.has(item.name.trim().toLowerCase());
+          const checked = !alreadyExists && bulkAddSelectedNames.has(item.name);
+          return `
+            <label class="bulk-subject-item ${checked ? 'selected' : ''} ${alreadyExists ? 'registered' : ''}">
+              <input
+                type="checkbox"
+                data-bulk-subject-name="${Markdown.escapeHtml(item.name)}"
+                ${checked ? 'checked' : ''}
+                ${alreadyExists ? 'disabled' : ''}
+              />
+              <span class="subject-dot" style="background: ${item.bgColor}; width: 9px; height: 9px; flex-shrink: 0;"></span>
+              <span class="bulk-subject-name">${Markdown.escapeHtml(item.name)}</span>
+              ${
+                alreadyExists
+                  ? '<span class="bulk-subject-tag registered">등록됨</span>'
+                  : item.level
+                    ? `<span class="bulk-subject-tag">${Markdown.escapeHtml(item.level)}</span>`
+                    : ''
+              }
+            </label>
+          `;
+        })
+        .join('');
+    }
+
+    const selCount = bulkAddSelectedNames.size;
+    if (infoEl) infoEl.textContent = `${selCount}개 과목 선택됨`;
+    if (submitBtn) {
+      submitBtn.disabled = selCount === 0;
+      submitBtn.textContent = `선택한 ${selCount}개 과목 한꺼번에 추가`;
+    }
+  }
+
+  function handleBulkAddSubjects() {
+    const catalog = getBulkAddCatalog();
+    const existingNames = new Set(state.subjects.map((s) => String(s.name || '').trim().toLowerCase()));
+    const toAdd = catalog.filter(
+      (item) => bulkAddSelectedNames.has(item.name) && !existingNames.has(item.name.trim().toLowerCase())
+    );
+    if (toAdd.length === 0) {
+      showToast('새로 추가할 과목을 1개 이상 선택해 주세요.', 'info');
+      return;
+    }
+
+    const now = Date.now();
+    const created = toAdd.map((item, idx) => ({
+      id: generateId(isGeneralTrack() ? 'gen-subj' : 'ib-subj') + '_' + idx,
+      name: item.name,
+      level: item.level || (isGeneralTrack() ? '일반선택' : 'HL'),
+      category: item.category || 'auto',
+      color: 'emerald',
+      bgColor: item.bgColor || '#059669',
+      createdAt: now + idx,
+    }));
+
+    state.subjects = [...state.subjects, ...created];
+    Storage.saveSubjects(state.subjects);
+
+    if (!state.activeSubjectId && created[0]) {
+      state.activeSubjectId = created[0].id;
+      state.activeNoteId = null;
+      persistLastState();
+    }
+
+    bulkAddSelectedNames = new Set();
+    closeModal('bulk-subject-modal');
+    renderSubjectTabs();
+    renderSidebar();
+    renderWorkspace();
+    renderSubjectManagerList();
+    if (global.StudyApp && global.StudyApp.IAEA) {
+      global.StudyApp.IAEA.onSubjectChanged();
+    }
+    showToast(`${created.length}개 과목이 한꺼번에 추가되었습니다.`, 'success');
+  }
+
+  function updateBulkDeleteBar() {
+    const bar = $('subject-bulk-delete-bar');
+    const toggleBtn = $('btn-toggle-bulk-delete');
+    const confirmBtn = $('btn-bulk-del-confirm');
+    if (bar) bar.classList.toggle('hidden', !bulkDeleteMode);
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('active', bulkDeleteMode);
+      toggleBtn.textContent = bulkDeleteMode ? '✕ 일괄 삭제 종료' : '🗑️ 과목 일괄 삭제';
+    }
+    if (confirmBtn) {
+      const n = bulkDeleteSelectedIds.size;
+      confirmBtn.disabled = n === 0;
+      confirmBtn.textContent = `선택한 ${n}개 과목 한꺼번에 삭제`;
+    }
+  }
+
+  function setBulkDeleteMode(enabled) {
+    bulkDeleteMode = Boolean(enabled);
+    if (!bulkDeleteMode) {
+      bulkDeleteSelectedIds = new Set();
+    }
+    renderSubjectManagerList();
+  }
+
+  function requestBulkDeleteSubjects() {
+    const ids = Array.from(bulkDeleteSelectedIds).filter((id) => state.subjects.some((s) => s.id === id));
+    if (ids.length === 0) {
+      showToast('삭제할 과목을 1개 이상 선택해 주세요.', 'info');
+      return;
+    }
+    const targetNames = state.subjects
+      .filter((s) => ids.includes(s.id))
+      .map((s) => s.name);
+    const previewNames =
+      targetNames.length <= 4
+        ? targetNames.join(', ')
+        : `${targetNames.slice(0, 4).join(', ')} 외 ${targetNames.length - 4}개`;
+    const noteCount = state.notes.filter((n) => ids.includes(n.subject)).length;
+    const noteWarn =
+      noteCount > 0
+        ? `연결된 학습 노트 ${noteCount}개와 첨부 파일·요약·퀴즈 기록도 함께 삭제됩니다.`
+        : '선택한 과목들을 내 목록에서 일괄 제거합니다.';
+
+    openConfirmModal(
+      `과목 ${ids.length}개 일괄 삭제 확인`,
+      `[${previewNames}] 총 ${ids.length}개 과목을 한꺼번에 삭제할까요? ${noteWarn}`,
+      async () => {
+        for (const sid of ids) {
+          await Storage.deleteNotesBySubject(sid);
+        }
+        const idSet = new Set(ids);
+        state.notes = state.notes.filter((n) => !idSet.has(n.subject));
+        state.subjects = state.subjects.filter((s) => !idSet.has(s.id));
+        Storage.saveSubjects(state.subjects);
+
+        if (state.editingSubjectId && idSet.has(state.editingSubjectId)) {
+          state.editingSubjectId = null;
+        }
+        if (state.activeSubjectId && idSet.has(state.activeSubjectId)) {
+          const nextSubj = state.subjects[0] || null;
+          state.activeSubjectId = nextSubj ? nextSubj.id : null;
+          state.activeNoteId = null;
+          persistLastState();
+        }
+
+        bulkDeleteMode = false;
+        bulkDeleteSelectedIds = new Set();
+        renderSubjectTabs();
+        renderSidebar();
+        renderWorkspace();
+        resetSubjectForm();
+        if (global.StudyApp && global.StudyApp.IAEA) {
+          global.StudyApp.IAEA.onSubjectChanged();
+        }
+        showToast(`${ids.length}개 과목이 한꺼번에 삭제되었습니다.`, 'success');
+      }
+    );
+  }
+
   function resetSubjectForm() {
+    const gen = isGeneralTrack();
     state.editingSubjectId = null;
     $('input-subject-name').value = '';
-    $('select-subject-level').value = isGeneralTrack() ? '공통' : 'HL';
+    $('select-subject-level').value = gen ? '공통' : 'HL';
     $('select-subject-category').value = 'auto';
     state.selectedSubjectBg = '#059669';
     renderSubjectPresetChips('', false);
-    $('subject-form-heading').textContent = '+ 새 IB 과목 추가';
+    $('subject-form-heading').textContent = gen ? '+ 새 일반과정 과목 추가' : '+ 새 IB 과목 추가';
     $('btn-submit-subject').textContent = '과목 추가';
     $('btn-cancel-edit-subject').classList.add('hidden');
     renderColorSwatches();
@@ -1966,10 +2510,18 @@
   function startEditSubject(subjectId) {
     const subj = state.subjects.find((s) => s.id === subjectId);
     if (!subj) return;
+    const gen = isGeneralTrack();
     state.editingSubjectId = subj.id;
     $('input-subject-name').value = subj.name;
-    $('select-subject-level').value = subj.level || 'HL';
-    $('select-subject-category').value = subj.category || 'auto';
+    $('select-subject-level').value = subj.level || (gen ? '공통' : 'HL');
+    const catSelect = $('select-subject-category');
+    let mappedCat = subj.category || 'auto';
+    if (gen && !Array.from(catSelect.options).some((o) => o.value === mappedCat)) {
+      if (mappedCat === 'humanities') mappedCat = 'social';
+      else if (mappedCat === 'language') mappedCat = /영어|english/i.test(subj.name) ? 'english' : 'korean';
+      else mappedCat = 'auto';
+    }
+    catSelect.value = mappedCat;
     state.selectedSubjectBg = getSubjectBgHex(subj);
     $('subject-form-heading').textContent = `과목 수정: ${formatSubjectDisplay(subj)}`;
     $('btn-submit-subject').textContent = '수정 저장';
@@ -2432,8 +2984,10 @@
     if (!note || !subject || state.loading.summary) return;
 
     const noteType = ensureNoteType(note);
-    const matrix = isGeneralTrack()
-      ? Gemini.getGeneralStrategyMatrix(subject)
+    const gen = isGeneralTrack();
+    const genCtx = gen && global.StudyApp.GenStrategy ? global.StudyApp.GenStrategy.getSelectionContext() : null;
+    const matrix = gen
+      ? Gemini.getGeneralStrategyMatrix(subject, genCtx)
       : Gemini.getStrategyMatrix(subject, noteType);
     const actionItem = (matrix.actions || []).find((a) => a.id === actionId);
     if (!actionItem) return;
@@ -2456,7 +3010,8 @@
         actionItem,
         apiKey,
         model,
-        updateLoadingStatusText
+        updateLoadingStatusText,
+        genCtx
       );
       note.summary = {
         content: resultText,
@@ -4209,6 +4764,12 @@
           }
           return;
         }
+        const bulkAddBtn = e.target.closest('[data-switch-bulk-add]');
+        if (bulkAddBtn) {
+          toggleSubjectSwitcher(false);
+          openBulkSubjectModal();
+          return;
+        }
         const addBtn = e.target.closest('[data-switch-add-subject]');
         if (addBtn) {
           toggleSubjectSwitcher(false);
@@ -4294,6 +4855,30 @@
     });
 
     $('subject-manager-list').addEventListener('click', (e) => {
+      if (bulkDeleteMode) {
+        const cb = e.target.closest('[data-bulk-del-id]');
+        if (cb) {
+          const sid = cb.dataset.bulkDelId;
+          if (cb.checked) bulkDeleteSelectedIds.add(sid);
+          else bulkDeleteSelectedIds.delete(sid);
+          cb.closest('.subject-manager-item')?.classList.toggle('bulk-selected', cb.checked);
+          updateBulkDeleteBar();
+          return;
+        }
+        const row = e.target.closest('.subject-manager-item');
+        if (row) {
+          const rowCb = row.querySelector('[data-bulk-del-id]');
+          if (rowCb) {
+            rowCb.checked = !rowCb.checked;
+            const sid = rowCb.dataset.bulkDelId;
+            if (rowCb.checked) bulkDeleteSelectedIds.add(sid);
+            else bulkDeleteSelectedIds.delete(sid);
+            row.classList.toggle('bulk-selected', rowCb.checked);
+            updateBulkDeleteBar();
+          }
+        }
+        return;
+      }
       const upBtn = e.target.closest('[data-move-subject-up]');
       if (upBtn) {
         moveSubjectOrder(upBtn.dataset.moveSubjectUp, -1);
@@ -4314,6 +4899,115 @@
         requestDeleteSubject(delBtn.dataset.deleteSubject);
       }
     });
+
+    // Bulk Subject Select & Bulk Delete Controls
+    const btnSidebarBulkAdd = $('btn-sidebar-bulk-add');
+    if (btnSidebarBulkAdd) {
+      btnSidebarBulkAdd.addEventListener('click', () => {
+        closeMobileSidebar();
+        openBulkSubjectModal();
+      });
+    }
+    const btnSidebarBulkDel = $('btn-sidebar-bulk-delete');
+    if (btnSidebarBulkDel) {
+      btnSidebarBulkDel.addEventListener('click', () => {
+        closeMobileSidebar();
+        openSubjectManagerModal();
+        setBulkDeleteMode(true);
+      });
+    }
+    const btnModalBulkAdd = $('btn-modal-bulk-add');
+    if (btnModalBulkAdd) {
+      btnModalBulkAdd.addEventListener('click', () => {
+        closeModal('subject-modal');
+        openBulkSubjectModal();
+      });
+    }
+    const btnToggleBulkDel = $('btn-toggle-bulk-delete');
+    if (btnToggleBulkDel) {
+      btnToggleBulkDel.addEventListener('click', () => setBulkDeleteMode(!bulkDeleteMode));
+    }
+    const btnBulkDelSelectAll = $('btn-bulk-del-select-all');
+    if (btnBulkDelSelectAll) {
+      btnBulkDelSelectAll.addEventListener('click', () => {
+        bulkDeleteSelectedIds = new Set(state.subjects.map((s) => s.id));
+        renderSubjectManagerList();
+      });
+    }
+    const btnBulkDelDeselectAll = $('btn-bulk-del-deselect-all');
+    if (btnBulkDelDeselectAll) {
+      btnBulkDelDeselectAll.addEventListener('click', () => {
+        bulkDeleteSelectedIds = new Set();
+        renderSubjectManagerList();
+      });
+    }
+    const btnBulkDelConfirm = $('btn-bulk-del-confirm');
+    if (btnBulkDelConfirm) {
+      btnBulkDelConfirm.addEventListener('click', requestBulkDeleteSubjects);
+    }
+    const btnBulkDelCancel = $('btn-bulk-del-cancel');
+    if (btnBulkDelCancel) {
+      btnBulkDelCancel.addEventListener('click', () => setBulkDeleteMode(false));
+    }
+
+    const bulkTabsEl = $('bulk-subject-tabs');
+    if (bulkTabsEl) {
+      bulkTabsEl.addEventListener('click', (e) => {
+        const tabBtn = e.target.closest('[data-bulk-tab]');
+        if (!tabBtn) return;
+        bulkAddActiveTab = tabBtn.dataset.bulkTab || 'all';
+        renderBulkSubjectModal();
+      });
+    }
+    const bulkSearchEl = $('bulk-subject-search');
+    if (bulkSearchEl) {
+      bulkSearchEl.addEventListener('input', () => {
+        bulkAddSearchQuery = bulkSearchEl.value;
+        renderBulkSubjectModal();
+      });
+    }
+    const btnBulkSelectTabAll = $('btn-bulk-select-tab-all');
+    if (btnBulkSelectTabAll) {
+      btnBulkSelectTabAll.addEventListener('click', () => {
+        const existingNames = new Set(state.subjects.map((s) => String(s.name || '').trim().toLowerCase()));
+        getFilteredBulkCatalog().forEach((item) => {
+          if (!existingNames.has(item.name.trim().toLowerCase())) {
+            bulkAddSelectedNames.add(item.name);
+          }
+        });
+        renderBulkSubjectModal();
+      });
+    }
+    const btnBulkClearSel = $('btn-bulk-clear-selection');
+    if (btnBulkClearSel) {
+      btnBulkClearSel.addEventListener('click', () => {
+        bulkAddSelectedNames = new Set();
+        renderBulkSubjectModal();
+      });
+    }
+    const bulkGridEl = $('bulk-subject-grid');
+    if (bulkGridEl) {
+      bulkGridEl.addEventListener('change', (e) => {
+        const cb = e.target.closest('[data-bulk-subject-name]');
+        if (!cb) return;
+        const sName = cb.dataset.bulkSubjectName;
+        if (cb.checked) bulkAddSelectedNames.add(sName);
+        else bulkAddSelectedNames.delete(sName);
+        cb.closest('.bulk-subject-item')?.classList.toggle('selected', cb.checked);
+        const selCount = bulkAddSelectedNames.size;
+        const infoEl = $('bulk-subject-selected-info');
+        const submitBtn = $('btn-bulk-add-submit');
+        if (infoEl) infoEl.textContent = `${selCount}개 과목 선택됨`;
+        if (submitBtn) {
+          submitBtn.disabled = selCount === 0;
+          submitBtn.textContent = `선택한 ${selCount}개 과목 한꺼번에 추가`;
+        }
+      });
+    }
+    const btnBulkAddSubmit = $('btn-bulk-add-submit');
+    if (btnBulkAddSubmit) {
+      btnBulkAddSubmit.addEventListener('click', handleBulkAddSubjects);
+    }
 
     // Mobile drawer & pane switcher
     $('btn-mobile-menu').addEventListener('click', openMobileSidebar);

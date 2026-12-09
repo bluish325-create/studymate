@@ -21,9 +21,9 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="./css/variables.css?v=18" />
-  <link rel="stylesheet" href="./css/layout.css?v=18" />
-  <link rel="stylesheet" href="./css/components.css?v=18" />
+  <link rel="stylesheet" href="./css/variables.css?v=20" />
+  <link rel="stylesheet" href="./css/layout.css?v=20" />
+  <link rel="stylesheet" href="./css/components.css?v=20" />
 </head>
 <body data-accent="emerald">
   <div class="app-shell">
@@ -247,6 +247,15 @@
             <div id="subject-switcher-menu" class="subject-switcher-menu hidden" role="listbox" aria-label="과목 변경 및 과목 설정 메뉴"></div>
           </div>
 
+          <div class="sidebar-bulk-row">
+            <button id="btn-sidebar-bulk-add" class="btn btn-secondary btn-xs sidebar-bulk-btn" type="button" title="원하는 과목을 한꺼번에 체크해서 추가">
+              ☑️ 과목 일괄 선택
+            </button>
+            <button id="btn-sidebar-bulk-delete" class="btn btn-secondary btn-xs sidebar-bulk-btn danger" type="button" title="내 과목 목록에서 여러 과목을 한꺼번에 삭제">
+              🗑️ 과목 일괄 삭제
+            </button>
+          </div>
+
           <div class="sidebar-search-row">
             <div class="search-box">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -302,7 +311,7 @@
             <div class="note-type-row">
               <span class="note-type-label">
                 노트 종류
-                <span class="help-tip" tabindex="0" data-tip="선택한 노트 종류(개념·기출·IA·에세이/IO)와 과목 계열의 조합에 따라 오른쪽 AI 평가 전략군 버튼이 자동으로 맞춤 전환됩니다.">?</span>
+                <span id="note-type-help-tip" class="help-tip" tabindex="0" data-tip="선택한 노트 종류(개념·기출·IA·에세이/IO)와 과목 계열의 조합에 따라 오른쪽 AI 평가 전략군 버튼이 자동으로 맞춤 전환됩니다.">?</span>
               </span>
               <div id="note-type-chips" class="note-type-chips" role="group" aria-label="학습 노트 종류 선택">
                 <button type="button" class="note-type-chip active" data-note-type="concept">개념·이론 정리</button>
@@ -449,24 +458,25 @@
             <div id="ib-strategy-banner" class="ib-strategy-banner">
               <div class="ib-strategy-header-row">
                 <span id="ib-strategy-badge" class="ib-strategy-badge">현재 전략 기준: Mathematics AA HL · 개념·이론 정리 모드</span>
-                <span class="help-tip" tabindex="0" data-tip="과목 계열(과학·수학·인문·언어·EE)과 왼쪽 노트 종류를 조합해 IB 공식 채점 기준에 맞는 전용 AI 전략 버튼을 제공합니다.">?</span>
+                <span id="ib-strategy-help-tip" class="help-tip" tabindex="0" data-tip="과목 계열(과학·수학·인문·언어·EE)과 왼쪽 노트 종류를 조합해 IB 공식 채점 기준에 맞는 전용 AI 전략 버튼을 제공합니다.">?</span>
               </div>
               <span id="ib-strategy-text" class="ib-strategy-subtext">Paper 1(No GDC)·Paper 2(GDC) 구분 · Show that 유도·Hence 계단식 연결</span>
+              <div id="gen-inline-strategy-picker" class="gen-inline-strategy-picker hidden"></div>
               <div id="ib-strategy-actions" class="ib-strategy-actions"></div>
             </div>
 
             <div id="ai-feature-tabs" class="ai-feature-tabs" role="tablist">
               <button class="ai-tab-btn active" type="button" role="tab" data-ai-tab="summary">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-                핵심 요약
+                <span id="ai-tab-label-summary">핵심 요약</span>
               </button>
               <button class="ai-tab-btn" type="button" role="tab" data-ai-tab="quiz">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-                IB 실전 퀴즈
+                <span id="ai-tab-label-quiz">IB 실전 퀴즈</span>
               </button>
               <button class="ai-tab-btn" type="button" role="tab" data-ai-tab="chat">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                1:1 IB 튜터
+                <span id="ai-tab-label-chat">1:1 IB 튜터</span>
               </button>
             </div>
           </div>
@@ -517,7 +527,23 @@
 
       <div class="modal-body">
         <div class="form-group">
-          <span class="form-label">등록된 IB 과목 목록</span>
+          <div class="subject-list-header-bar">
+            <span id="subject-list-label" class="form-label" style="margin: 0;">등록된 IB 과목 목록</span>
+            <div class="subject-list-header-actions">
+              <button id="btn-modal-bulk-add" class="btn btn-secondary btn-sm" type="button">☑️ 과목 일괄 선택</button>
+              <button id="btn-toggle-bulk-delete" class="btn btn-secondary btn-sm" type="button">🗑️ 과목 일괄 삭제</button>
+            </div>
+          </div>
+          <div id="subject-bulk-delete-bar" class="subject-bulk-delete-bar hidden">
+            <div class="bulk-del-left">
+              <button id="btn-bulk-del-select-all" class="btn btn-secondary btn-sm" type="button">전체 선택</button>
+              <button id="btn-bulk-del-deselect-all" class="btn btn-secondary btn-sm" type="button">선택 해제</button>
+            </div>
+            <div class="bulk-del-right">
+              <button id="btn-bulk-del-confirm" class="btn btn-danger btn-sm" type="button" disabled>선택한 0개 과목 한꺼번에 삭제</button>
+              <button id="btn-bulk-del-cancel" class="btn btn-ghost btn-sm" type="button">취소</button>
+            </div>
+          </div>
           <div id="subject-manager-list" class="subject-manager-list"></div>
         </div>
 
@@ -550,7 +576,7 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="select-subject-category">AI 평가 전략 (과목군)</label>
+            <label id="label-subject-category" class="form-label" for="select-subject-category">AI 평가 전략 (과목군)</label>
             <select id="select-subject-category" class="form-select">
               <option value="auto">자동 인식 (과목명 기반 IB Syllabus·Paper·EE 자동 전환)</option>
               <option value="ee">IB Extended Essay (EE · 소논문 전담 작성 도우미 모드)</option>
@@ -559,7 +585,7 @@
               <option value="humanities">IB Individuals &amp; Societies (History / Economics · OPVL·Historiography)</option>
               <option value="language">IB Language &amp; Literature (English / Korean · Paper 1 지문분석)</option>
             </select>
-            <span class="form-hint">
+            <span id="subject-category-hint" class="form-hint">
               새로운 과목(예: Biology, Economics, TOK, Psychology)을 추가해도 <strong>자동 인식</strong>을 선택하면 AI가 해당 IB 과목의 평가 기준에 맞춰 프롬프트를 자동 전환합니다.
             </span>
           </div>
@@ -590,6 +616,46 @@
 
       <div class="modal-footer">
         <button class="btn btn-secondary" type="button" data-close-modal="subject-modal">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bulk Subject Select & Add Modal -->
+  <div id="bulk-subject-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bulk-subject-modal-title">
+    <div class="modal-card bulk-subject-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="bulk-subject-modal-title">☑️ 원하는 과목 한꺼번에 선택하기</h2>
+          <span id="bulk-subject-modal-sub" class="form-hint" style="margin-top: 2px; display: block;">교과군 탭과 검색창으로 수강 과목을 한 번에 체크해 추가할 수 있습니다.</span>
+        </div>
+        <button class="btn-icon" type="button" data-close-modal="bulk-subject-modal" aria-label="닫기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-body bulk-subject-modal-body">
+        <div id="bulk-subject-tabs" class="bulk-subject-tabs" role="tablist" aria-label="교과군 필터"></div>
+
+        <div class="bulk-subject-toolbar">
+          <div class="search-box" style="flex: 1; min-width: 180px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="bulk-subject-search" class="search-input" type="search" placeholder="과목명 검색 (예: 미적분, 화학, 행성우주과학, 정보)..." />
+          </div>
+          <div class="bulk-subject-toolbar-btns">
+            <button id="btn-bulk-select-tab-all" class="btn btn-secondary btn-sm" type="button">현재 탭 전체 선택</button>
+            <button id="btn-bulk-clear-selection" class="btn btn-secondary btn-sm" type="button">선택 초기화</button>
+          </div>
+        </div>
+
+        <div id="bulk-subject-grid" class="bulk-subject-grid"></div>
+      </div>
+
+      <div class="modal-footer bulk-subject-footer">
+        <span id="bulk-subject-selected-info" class="form-hint" style="margin: 0; font-weight: 700;">0개 과목 선택됨</span>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button class="btn btn-secondary" type="button" data-close-modal="bulk-subject-modal">닫기</button>
+          <button id="btn-bulk-add-submit" class="btn btn-primary" type="button" disabled>선택한 0개 과목 한꺼번에 추가</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1216,16 +1282,16 @@
   </script>
 
   <!-- App Modules -->
-  <script src="./js/storage.js?v=18"></script>
-  <script src="./js/markdown.js?v=18"></script>
-  <script src="./js/gemini.js?v=18"></script>
-  <script src="./js/sampleData.js?v=18"></script>
-  <script src="./js/guide.js?v=18"></script>
-  <script src="./js/genStrategy.js?v=18"></script>
-  <script src="./js/iaea.js?v=18"></script>
-  <script src="./js/translator.js?v=18"></script>
-  <script src="./js/feedback.js?v=18"></script>
-  <script src="./js/app.js?v=18"></script>
+  <script src="./js/storage.js?v=20"></script>
+  <script src="./js/markdown.js?v=20"></script>
+  <script src="./js/gemini.js?v=20"></script>
+  <script src="./js/sampleData.js?v=20"></script>
+  <script src="./js/guide.js?v=20"></script>
+  <script src="./js/genStrategy.js?v=20"></script>
+  <script src="./js/iaea.js?v=20"></script>
+  <script src="./js/translator.js?v=20"></script>
+  <script src="./js/feedback.js?v=20"></script>
+  <script src="./js/app.js?v=20"></script>
 
   <!-- PWA Service Worker Registration -->
   <script>

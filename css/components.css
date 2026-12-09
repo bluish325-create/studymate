@@ -5521,3 +5521,487 @@
   display: none !important;
 }
 
+
+
+/* ==========================================================================
+   General Track Multi-Subject AI Strategy & Auto-Detect Subject Mode
+   ========================================================================== */
+.gen-domain-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.gen-chip-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(148, 163, 184, 0.2);
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.gen-domain-chip.active .gen-chip-check,
+.gen-inline-chip.active .gen-chip-check {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.gen-autodetect-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(5, 150, 105, 0.35);
+  background: rgba(5, 150, 105, 0.1);
+}
+
+.gen-autodetect-bar.is-integrated {
+  border-color: rgba(99, 102, 241, 0.38);
+  background: rgba(99, 102, 241, 0.1);
+}
+
+.gen-autodetect-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.gen-autodetect-badge {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--accent-text, var(--accent));
+}
+
+.gen-autodetect-bar.is-integrated .gen-autodetect-badge {
+  color: #6366f1;
+}
+
+.gen-autodetect-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.gen-autodetect-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card, var(--bg-panel));
+  user-select: none;
+}
+
+.gen-autodetect-toggle.compact {
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+
+.gen-autodetect-toggle input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.gen-single-mode-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--bg-subtle, rgba(148, 163, 184, 0.08));
+  border: 1px dashed var(--border-color);
+}
+
+.gen-single-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Inline General Strategy Picker inside Main Study AI Banner */
+.gen-inline-strategy-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--bg-subtle, rgba(148, 163, 184, 0.07));
+  border: 1px solid var(--border-color);
+}
+
+.gen-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gen-inline-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  min-width: 54px;
+  flex-shrink: 0;
+}
+
+.gen-inline-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.gen-inline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card, var(--bg-panel));
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.gen-inline-chip:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.gen-inline-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.gen-inline-custom-input {
+  flex: 1;
+  min-width: 140px;
+  max-width: 280px;
+  padding: 4px 8px !important;
+  font-size: 12px !important;
+  height: auto !important;
+}
+
+.gen-inline-autodetect {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(5, 150, 105, 0.35);
+  background: rgba(5, 150, 105, 0.1);
+}
+
+.gen-inline-autodetect.is-integrated {
+  border-color: rgba(99, 102, 241, 0.38);
+  background: rgba(99, 102, 241, 0.1);
+}
+
+.gen-inline-autodetect-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-text, var(--accent));
+}
+
+.gen-inline-autodetect.is-integrated .gen-inline-autodetect-label {
+  color: #6366f1;
+}
+
+@media (max-width: 768px) {
+  .gen-inline-custom-input {
+    font-size: 16px !important;
+    max-width: 100%;
+  }
+  .gen-autodetect-bar {
+    padding: 9px 10px;
+  }
+}
+
+
+/* ==========================================================================
+   Bulk Subject Select & Add Modal + Bulk Delete Mode
+   ========================================================================== */
+.sidebar-bulk-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.sidebar-bulk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+
+.sidebar-bulk-btn.danger:hover {
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #ef4444;
+}
+
+.subject-switcher-footer-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 2px;
+}
+
+.subject-list-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.subject-list-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.subject-bulk-delete-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.bulk-del-left,
+.bulk-del-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bulk-del-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: #ef4444;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.subject-manager-item.bulk-selected {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.07);
+}
+
+.preset-chips-scroll-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 148px;
+  overflow-y: auto;
+  padding: 6px 2px 2px;
+  width: 100%;
+}
+
+/* Bulk Subject Select Modal */
+.bulk-subject-modal-card {
+  max-width: 720px;
+  width: min(720px, calc(100vw - 24px));
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.bulk-subject-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bulk-subject-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bulk-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card, var(--bg-panel));
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.bulk-tab-btn:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.bulk-tab-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.bulk-tab-cnt {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.bulk-subject-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bulk-subject-toolbar-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bulk-subject-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 44dvh;
+  padding: 4px 2px;
+}
+
+.bulk-subject-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card, var(--bg-panel));
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+  user-select: none;
+  min-width: 0;
+}
+
+.bulk-subject-item:hover:not(.registered) {
+  border-color: var(--accent);
+}
+
+.bulk-subject-item.selected {
+  border-color: var(--accent);
+  background: rgba(5, 150, 105, 0.12);
+}
+
+.bulk-subject-item.registered {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.bulk-subject-item input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.bulk-subject-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.bulk-subject-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle, rgba(148, 163, 184, 0.14));
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bulk-subject-tag.registered {
+  background: rgba(5, 150, 105, 0.16);
+  color: var(--accent-text, var(--accent));
+}
+
+.bulk-subject-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bulk-empty-msg {
+  grid-column: 1 / -1;
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 768px) {
+  .bulk-subject-grid {
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    max-height: 46dvh;
+  }
+  .bulk-subject-footer {
+    justify-content: flex-end;
+  }
+}

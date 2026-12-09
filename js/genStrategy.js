@@ -1,5 +1,7 @@
 /* ==========================================================================
-   StudyMate — 포산고 일반과정 AI 평가 전략실 (1·2·3학년 내신 · 수행 · 수능)
+   StudyMate — 일반과정 AI 평가 전략실 (2022 개정 교육과정 · 1·2·3학년 내신 · 수행 · 수능)
+   - 트랙 엄격 분리 (일반과정 전용 과목군 6종 + 평가 유형 4종)
+   - 다중 과목 선택(2개 이상) 시 '✨ 자동 과목 인식 모드' 기본 활성화 및 통합 평가 토글 지원
    ========================================================================== */
 
 (function (global) {
@@ -52,6 +54,7 @@
     korean: {
       id: 'korean',
       label: '국어',
+      subSubjects: '공통국어 · 문학 · 독서와 작문 · 화법과 언어 · 주제 탐구 독서',
       criteria:
         '수업 관점(표현법·함축적 의미) 기준 해석, 비문학·문학 오답 선지 근거 대조(주체 왜곡·인과 전도·범위 과장 분석), 서술형 핵심 키워드 문장화 채점.',
       badges: ['수업 관점(표현법·함축)', '오답 선지(주체 왜곡·인과 전도·범위 과장)', '서술형 핵심 키워드 문장화'],
@@ -65,6 +68,7 @@
     math: {
       id: 'math',
       label: '수학',
+      subSubjects: '공통수학 · 대수 · 미적분Ⅰ·Ⅱ · 확률과 통계 · 기하',
       criteria:
         '교과서·학교 프린트 변형 체화 여부 점검, 풀이 단계별 논리 비약 및 계산 실수 진단, 3일·7일 간격 백지 오답 재풀이 루틴 생성.',
       badges: ['교과서·프린트 변형 체화', '단계별 논리 비약·계산 실수 진단', '3일·7일 백지 오답 재풀이'],
@@ -78,6 +82,7 @@
     english: {
       id: 'english',
       label: '영어',
+      subSubjects: '공통영어 · 영어Ⅰ·Ⅱ · 영어 독해와 작문 · 심화 영어',
       criteria:
         '지문 주제문·글의 순서/삽입 단서·어법 포인트(관계사·분사구문·수일치·도치) 분석, 핵심 어휘 유의어·반의어 확장, 조건부 영작 채점.',
       badges: ['주제문·순서/삽입 단서', '어법(관계사·분사구문·수일치·도치)', '유의어/반의어·조건부 영작'],
@@ -91,6 +96,7 @@
     science: {
       id: 'science',
       label: '과학탐구',
+      subSubjects: '통합과학 · 과학탐구실험 · 물리학 · 화학 · 생명과학 · 지구과학',
       criteria:
         '소단원 제목 기반 백지 인출(Retrieval) 테스트, 교과서 실험 조건·도표·그래프 축 변수 해석 점검, 오답 선지 교과서 원문 회귀 피드백.',
       badges: ['소단원 백지 인출(Retrieval)', '실험 조건·그래프 축 변수 해석', '오답 선지 교과서 원문 회귀'],
@@ -104,6 +110,7 @@
     social: {
       id: 'social',
       label: '사회탐구',
+      subSubjects: '통합사회 · 한국사 · 세계사 · 한국지리 · 사회와 문화 · 경제 · 정치 · 법과 사회',
       criteria:
         '소단원 제목 기반 백지 인출(Retrieval) 테스트, 교과서 사료·도표·그래프 축 변수 및 통계 해석 점검, 오답 선지 교과서 원문 회귀 피드백.',
       badges: ['소단원 백지 인출(Retrieval)', '도표·통계·사료 변수 해석', '오답 선지 교과서 원문 회귀'],
@@ -114,12 +121,47 @@
         d1: '헷갈리는 사상가/제도 비교표·연표·핵심 통계 해석 원칙 최종 점검',
       },
     },
+    info_etc: {
+      id: 'info_etc',
+      label: '정보·기타',
+      subSubjects: '정보 · 제2외국어/한문 등 직접 입력 지원',
+      criteria:
+        '핵심 알고리즘·자료구조·컴퓨팅 사고력 또는 해당 선택 과목의 교과 성취기준에 맞춘 개념 이해, 실기/수행 조건 충족, 서술형 핵심 용어 정확성 점검.',
+      badges: ['교과 성취기준 핵심 용어', '실습·알고리즘·자료 해석', '수행평가·서술형 조건 충족'],
+      domainTasks: {
+        w4: '교과서·수업 프린트 핵심 용어 및 기본 원리(알고리즘/문법/개념) 1회독 정리',
+        w2: '기출·예제 문제 풀이 및 실습·자료 해석 핵심 유형 점검',
+        w1: '서술형 필수 키워드 암기 및 자주 틀리는 예외 조건 오답 회독',
+        d1: '핵심 요약표·오답 체크리스트 최종 1페이지 점검',
+      },
+    },
   };
 
   const GOAL_SPECS = {
-    exam: { id: 'exam', label: '내신 지필 집중', desc: '교과서·프린트 디테일 & 서술형 감점 방지' },
-    perf: { id: 'perf', label: '수행평가 · 세특 설계', desc: '루브릭 고배점 공략 & 4단계 탐구 보고서' },
-    csat: { id: 'csat', label: '수능 · 모의고사 연계', desc: 'EBS 연계 변형 & 시간 배분·선지 함정' },
+    exam: {
+      id: 'exam',
+      label: '내신 지필(객관식·서술형)',
+      short: '내신 지필(객관식·서술형)',
+      desc: '교과서·수업 프린트 디테일 & 서술형 조건 감점 방지',
+    },
+    perf: {
+      id: 'perf',
+      label: '수행평가·세특 설계',
+      short: '수행평가·세특 설계',
+      desc: '루브릭 고배점 공략 & 4단계 탐구 보고서·세특 연계',
+    },
+    csat: {
+      id: 'csat',
+      label: '학력평가·수능 연계',
+      short: '학력평가·수능 연계',
+      desc: 'EBS 연계 변형 & 시간 배분·오답 선지 함정 분석',
+    },
+    clinic: {
+      id: 'clinic',
+      label: '4대 오답 원인 클리닉',
+      short: '4대 오답 원인 클리닉',
+      desc: '개념 부족·선지 함정·조건 누락·시간/계산 실수 정밀 교정',
+    },
   };
 
   let activeToolTab = 'dday'; // 'dday' | 'clinic' | 'rubric'
@@ -134,13 +176,32 @@
     return (global.StudyApp && global.StudyApp.IAEAHooks) || {};
   }
 
+  function normalizeSelectedDomains(saved) {
+    if (Array.isArray(saved.selectedDomains)) {
+      const valid = saved.selectedDomains.filter((id) => Boolean(DOMAIN_SPECS[id]));
+      if (valid.length > 0) return Array.from(new Set(valid));
+    }
+    if (saved.domain && DOMAIN_SPECS[saved.domain]) {
+      return [saved.domain];
+    }
+    return ['korean'];
+  }
+
   function getState() {
     const saved = Storage.getGenStrategyData() || {};
+    const selectedDomains = normalizeSelectedDomains(saved);
+    const autoDetectSubject = typeof saved.autoDetectSubject === 'boolean' ? saved.autoDetectSubject : true;
     return {
       grade: GRADE_SPECS[saved.grade] ? saved.grade : 'g1',
-      domain: DOMAIN_SPECS[saved.domain] ? saved.domain : 'korean',
+      domain: selectedDomains[0],
+      selectedDomains,
+      customSubject: String(saved.customSubject || ''),
+      autoDetectSubject,
       goal: GOAL_SPECS[saved.goal] ? saved.goal : 'exam',
-      ddayDaysLeft: Number.isFinite(Number(saved.ddayDaysLeft)) && Number(saved.ddayDaysLeft) > 0 ? Number(saved.ddayDaysLeft) : 28,
+      ddayDaysLeft:
+        Number.isFinite(Number(saved.ddayDaysLeft)) && Number(saved.ddayDaysLeft) > 0
+          ? Number(saved.ddayDaysLeft)
+          : 28,
       ddayScope: saved.ddayScope || '',
       ddayRoutine: Array.isArray(saved.ddayRoutine) ? saved.ddayRoutine : [],
       clinicQuestion: saved.clinicQuestion || '',
@@ -152,26 +213,120 @@
     };
   }
 
-  function buildDDayRoutine(daysLeft, scopeText, gradeInfo, domainInfo, goalInfo) {
+  function formatDomainDisplay(domainId, customSubject) {
+    const spec = DOMAIN_SPECS[domainId];
+    if (!spec) return '';
+    if (domainId === 'info_etc' && customSubject && customSubject.trim()) {
+      return `정보·기타(${customSubject.trim()})`;
+    }
+    return spec.label;
+  }
+
+  function getSelectionContext() {
+    const st = getState();
+    const gradeInfo = GRADE_SPECS[st.grade];
+    const goalInfo = GOAL_SPECS[st.goal];
+    const selectedDomainInfos = st.selectedDomains.map((id) => {
+      const base = DOMAIN_SPECS[id];
+      if (id === 'info_etc' && st.customSubject.trim()) {
+        return {
+          ...base,
+          displayLabel: `정보·기타(${st.customSubject.trim()})`,
+          subSubjects: `${st.customSubject.trim()} (${base.subSubjects})`,
+        };
+      }
+      return { ...base, displayLabel: base.label };
+    });
+    const isMulti = selectedDomainInfos.length >= 2;
+    const autoDetectMode = isMulti && st.autoDetectSubject;
+    const integratedMode = isMulti && !st.autoDetectSubject;
+    const domainSummaryLabel = selectedDomainInfos.map((d) => d.displayLabel).join(' · ');
+
+    return {
+      state: st,
+      gradeInfo,
+      goalInfo,
+      domainInfo: selectedDomainInfos[0],
+      selectedDomainInfos,
+      isMulti,
+      autoDetectMode,
+      integratedMode,
+      domainSummaryLabel,
+    };
+  }
+
+  function toggleDomainSelection(domainId) {
+    if (!DOMAIN_SPECS[domainId]) return getState();
+    const cur = getState();
+    const prevList = cur.selectedDomains.slice();
+    const exists = prevList.includes(domainId);
+    let nextList;
+
+    if (exists) {
+      if (prevList.length <= 1) {
+        getHooks().showToast?.('최소 1개 이상의 과목군을 선택해야 합니다.', 'info');
+        return cur;
+      }
+      nextList = prevList.filter((id) => id !== domainId);
+    } else {
+      nextList = [...prevList, domainId];
+    }
+
+    const patch = {
+      selectedDomains: nextList,
+      domain: nextList[0],
+    };
+
+    // 과목 2개 이상 다중 선택 진입 시 '자동 과목 인식 모드' 기본 활성화
+    if (prevList.length < 2 && nextList.length >= 2) {
+      patch.autoDetectSubject = true;
+    }
+
+    Storage.saveGenStrategyData(patch);
+    return getState();
+  }
+
+  function setAutoDetectMode(enabled) {
+    Storage.saveGenStrategyData({ autoDetectSubject: Boolean(enabled) });
+    return getState();
+  }
+
+  function buildDDayRoutine(daysLeft, scopeText, ctx) {
+    const { gradeInfo, goalInfo, selectedDomainInfos, domainSummaryLabel } = ctx;
     const scope = scopeText ? `[범위: ${scopeText}] ` : '';
     const d = Math.max(1, Math.min(90, Math.round(Number(daysLeft) || 28)));
     const items = [];
     const add = (phase, text) => items.push({ id: `rt_${items.length}_${Date.now()}`, phase, text, done: false });
+    const isMulti = selectedDomainInfos.length >= 2;
 
     if (d >= 21) {
-      add('4주 전 (D-28~D-15) · 범위 분할 & 1회독', `${scope}전체 범위를 주차별로 4등분해 ${gradeInfo.short} 기준 1회독 완료`);
-      add('4주 전 (D-28~D-15) · 범위 분할 & 1회독', domainInfo.domainTasks.w4);
+      add(
+        '4주 전 (D-28~D-15) · 범위 분할 & 1회독',
+        `${scope}[${domainSummaryLabel}] 전체 범위를 주차별로 4등분해 ${gradeInfo.short} 기준 1회독 완료`
+      );
+      selectedDomainInfos.forEach((dom) => {
+        add('4주 전 (D-28~D-15) · 범위 분할 & 1회독', isMulti ? `[${dom.displayLabel}] ${dom.domainTasks.w4}` : dom.domainTasks.w4);
+      });
       add('4주 전 (D-28~D-15) · 범위 분할 & 1회독', '수업 중 선생님이 강조한 프린트·필기 별표 구역 형광펜 정리');
     }
     if (d >= 10) {
-      add('2주 전 (D-14~D-8) · 기출 & 변형 문제', domainInfo.domainTasks.w2);
+      selectedDomainInfos.forEach((dom) => {
+        add('2주 전 (D-14~D-8) · 기출 & 변형 문제', isMulti ? `[${dom.displayLabel}] ${dom.domainTasks.w2}` : dom.domainTasks.w2);
+      });
       add('2주 전 (D-14~D-8) · 기출 & 변형 문제', `${goalInfo.label} 맞춤 실전 시간 제한 풀이 및 4대 오답 원인(개념/선지/조건/계산) 태깅`);
     }
     if (d >= 3) {
-      add('1주 전 (D-7~D-2) · 프린트 · 서술형 · 오답 회독', domainInfo.domainTasks.w1);
+      selectedDomainInfos.forEach((dom) => {
+        add(
+          '1주 전 (D-7~D-2) · 프린트 · 서술형 · 오답 회독',
+          isMulti ? `[${dom.displayLabel}] ${dom.domainTasks.w1}` : dom.domainTasks.w1
+        );
+      });
       add('1주 전 (D-7~D-2) · 프린트 · 서술형 · 오답 회독', '누적 오답 노트 3일 간격 백지 재풀이 & 서술형 감점 조건(글자 수·키워드) 최종 점검');
     }
-    add('시험 전날 (D-1) · 핵심 공식 · 오답 최종 점검', domainInfo.domainTasks.d1);
+    selectedDomainInfos.forEach((dom) => {
+      add('시험 전날 (D-1) · 핵심 공식 · 오답 최종 점검', isMulti ? `[${dom.displayLabel}] ${dom.domainTasks.d1}` : dom.domainTasks.d1);
+    });
     add('시험 전날 (D-1) · 핵심 공식 · 오답 최종 점검', '새로운 문제 풀이 중단 — 별표 오답·핵심 공식·실수 방지 체크리스트만 2회독 후 충분한 수면');
 
     return items;
@@ -179,12 +334,10 @@
 
   function render(container) {
     if (!container) return;
-    const st = getState();
-    const gradeInfo = GRADE_SPECS[st.grade];
-    const domainInfo = DOMAIN_SPECS[st.domain];
-    const goalInfo = GOAL_SPECS[st.goal];
+    const ctx = getSelectionContext();
+    const { state: st, gradeInfo, goalInfo, selectedDomainInfos, isMulti, autoDetectMode, domainSummaryLabel } = ctx;
 
-    const renderPills = (specsObj, currentId, attrName) =>
+    const renderSinglePills = (specsObj, currentId, attrName) =>
       Object.values(specsObj)
         .map(
           (item) => `
@@ -195,16 +348,63 @@
         )
         .join('');
 
+    const renderMultiDomainChips = () =>
+      Object.values(DOMAIN_SPECS)
+        .map((dom) => {
+          const checked = st.selectedDomains.includes(dom.id);
+          return `
+            <button type="button" class="gen-filter-pill gen-domain-chip ${checked ? 'active' : ''}" data-gen-domain="${dom.id}" aria-pressed="${checked}" title="${escapeHtml(dom.subSubjects)}">
+              <span class="gen-chip-check" aria-hidden="true">${checked ? '✓' : '+'}</span>
+              <span>${escapeHtml(dom.label)}</span>
+            </button>
+          `;
+        })
+        .join('');
+
+    const hasInfoEtc = st.selectedDomains.includes('info_etc');
+
+    const modeStatusHtml = isMulti
+      ? `
+        <div class="gen-autodetect-bar ${autoDetectMode ? 'is-auto' : 'is-integrated'}">
+          <div class="gen-autodetect-left">
+            <span class="gen-autodetect-badge">
+              ${autoDetectMode ? '✨ 자동 과목 인식 모드 (기본 적용 중)' : '🔗 다과목 통합 · 융합 평가 모드'}
+            </span>
+            <span class="gen-autodetect-desc">
+              ${
+                autoDetectMode
+                  ? `선택된 ${selectedDomainInfos.length}개 후보군(${escapeHtml(domainSummaryLabel)}) 중 입력한 지문·문제·주제의 키워드를 AI가 자동 판별해 해당 과목 전략을 실행합니다.`
+                  : `선택된 ${selectedDomainInfos.length}개 과목(${escapeHtml(domainSummaryLabel)}) 전체를 통합·융합(융합 세특 / 다과목 루틴) 기준으로 평가합니다.`
+              }
+            </span>
+          </div>
+          <label class="gen-autodetect-toggle" title="끄면 선택한 과목 전체를 통합·융합으로 평가합니다">
+            <input id="chk-gen-autodetect" type="checkbox" ${autoDetectMode ? 'checked' : ''} />
+            <span>자동 과목 인식</span>
+          </label>
+        </div>
+      `
+      : `
+        <div class="gen-single-mode-hint">
+          <span class="gen-mini-tag">📌 단일 과목 고정: <strong>${escapeHtml(domainSummaryLabel)}</strong></span>
+          <span class="gen-single-sub">${escapeHtml(selectedDomainInfos[0].subSubjects)}</span>
+        </div>
+      `;
+
+    const allBadges = [];
+    selectedDomainInfos.forEach((d) => {
+      d.badges.forEach((b) => {
+        if (!allBadges.includes(b)) allBadges.push(b);
+      });
+    });
+
     let toolHtml = '';
     if (activeToolTab === 'dday') {
       const routine =
-        st.ddayRoutine.length > 0
-          ? st.ddayRoutine
-          : buildDDayRoutine(st.ddayDaysLeft, st.ddayScope, gradeInfo, domainInfo, goalInfo);
+        st.ddayRoutine.length > 0 ? st.ddayRoutine : buildDDayRoutine(st.ddayDaysLeft, st.ddayScope, ctx);
       const doneCnt = routine.filter((r) => r.done).length;
       const pct = routine.length > 0 ? Math.round((doneCnt / routine.length) * 100) : 0;
 
-      // Group routine items by phase
       const phases = [];
       routine.forEach((item, idx) => {
         let grp = phases.find((p) => p.phase === item.phase);
@@ -220,7 +420,7 @@
           <div class="iaea-card-header">
             <div>
               <h3 class="iaea-card-title">📅 시험 D-Day 역산 학습 루틴 생성기</h3>
-              <span style="font-size: 12px; color: var(--text-muted);">남은 기간과 범위를 입력하면 ${escapeHtml(gradeInfo.short)} · ${escapeHtml(domainInfo.label)} 맞춤 4단계 체크리스트를 자동 생성합니다.</span>
+              <span style="font-size: 12px; color: var(--text-muted);">남은 기간과 범위를 입력하면 ${escapeHtml(gradeInfo.short)} · ${escapeHtml(domainSummaryLabel)} 맞춤 4단계 체크리스트를 자동 생성합니다.</span>
             </div>
             <span id="gen-dday-progress" class="badge accent">${doneCnt} / ${routine.length} 완료 (${pct}%)</span>
           </div>
@@ -276,7 +476,7 @@
           <div class="iaea-card">
             <div class="iaea-card-header">
               <h3 class="iaea-card-title">🩺 서술형 · 오답 원인 AI 클리닉 입력</h3>
-              <span class="badge accent">4대 오답 원인 진단</span>
+              <span class="badge accent">${autoDetectMode ? '✨ 자동 과목 인식 ON' : '4대 오답 원인 진단'}</span>
             </div>
             <div class="form-group">
               <label class="form-label" for="input-clinic-question">틀린 문제 · 서술형 문항 및 조건</label>
@@ -317,7 +517,7 @@
           <div class="iaea-card">
             <div class="iaea-card-header">
               <h3 class="iaea-card-title">📋 수행평가 루브릭 &amp; 세특 연계 설계기</h3>
-              <span class="badge accent">4단계 보고서 · 세특</span>
+              <span class="badge accent">${autoDetectMode ? '✨ 자동 과목 인식 ON' : isMulti ? '🔗 융합 세특 설계' : '4단계 보고서 · 세특'}</span>
             </div>
             <div class="form-group">
               <label class="form-label" for="input-rubric-topic">수행평가 주제 (또는 수업 연계 개념)</label>
@@ -358,8 +558,8 @@
       <div class="iaea-card gen-selector-card">
         <div class="iaea-card-header">
           <div>
-            <h3 class="iaea-card-title">🎯 포산고 일반과정 AI 평가 전략실</h3>
-            <span style="font-size: 12px; color: var(--text-muted);">학년 · 과목군 · 목표에 맞춰 지필평가, 수행평가·세특, 수능 연계 전략을 자동 적용합니다.</span>
+            <h3 class="iaea-card-title">🎯 일반과정 AI 평가 전략실 (2022 개정 교육과정)</h3>
+            <span style="font-size: 12px; color: var(--text-muted);">학년 · 과목군(복수 선택 가능) · 평가 유형에 맞춰 내신 지필, 수행·세특, 수능 연계, 오답 클리닉 전략을 적용합니다.</span>
           </div>
           <div class="ai-difficulty-pills" role="group" aria-label="AI 평가 전략 난이도">
             <button type="button" class="diff-pill ${Storage.getDifficulty() === 'basic' ? 'active' : ''}" data-difficulty="basic">기본</button>
@@ -371,24 +571,38 @@
         <div class="gen-filter-rows">
           <div class="gen-filter-row">
             <span class="gen-filter-label">학년</span>
-            <div class="gen-filter-pills">${renderPills(GRADE_SPECS, st.grade, 'gen-grade')}</div>
+            <div class="gen-filter-pills">${renderSinglePills(GRADE_SPECS, st.grade, 'gen-grade')}</div>
           </div>
           <div class="gen-filter-row">
-            <span class="gen-filter-label">과목군</span>
-            <div class="gen-filter-pills">${renderPills(DOMAIN_SPECS, st.domain, 'gen-domain')}</div>
+            <span class="gen-filter-label">과목군 <small style="font-weight:500;color:var(--text-muted);">(복수선택)</small></span>
+            <div class="gen-filter-pills">${renderMultiDomainChips()}</div>
           </div>
+          ${
+            hasInfoEtc
+              ? `
+            <div class="gen-filter-row">
+              <span class="gen-filter-label">직접 입력</span>
+              <div class="gen-filter-pills" style="flex:1;">
+                <input id="input-gen-custom-subject" type="text" class="form-input" style="max-width: 340px; padding: 6px 10px; font-size: 13px;" placeholder="정보, 일본어, 중국어, 한문 등 세부 과목명 직접 입력" value="${escapeHtml(st.customSubject)}" />
+              </div>
+            </div>
+          `
+              : ''
+          }
           <div class="gen-filter-row">
-            <span class="gen-filter-label">목표</span>
-            <div class="gen-filter-pills">${renderPills(GOAL_SPECS, st.goal, 'gen-goal')}</div>
+            <span class="gen-filter-label">평가 유형</span>
+            <div class="gen-filter-pills">${renderSinglePills(GOAL_SPECS, st.goal, 'gen-goal')}</div>
           </div>
         </div>
 
+        ${modeStatusHtml}
+
         <div class="gen-strategy-summary">
           <div class="gen-strategy-summary-head">
-            <span class="badge accent">${escapeHtml(gradeInfo.label)} · ${escapeHtml(domainInfo.label)} · ${escapeHtml(goalInfo.label)}</span>
+            <span class="badge accent">${escapeHtml(gradeInfo.label)} · ${escapeHtml(domainSummaryLabel)} · ${escapeHtml(goalInfo.label)}</span>
           </div>
           <div class="gen-strategy-badges">
-            ${domainInfo.badges.map((b) => `<span class="gen-mini-tag">✓ ${escapeHtml(b)}</span>`).join('')}
+            ${allBadges.slice(0, 6).map((b) => `<span class="gen-mini-tag">✓ ${escapeHtml(b)}</span>`).join('')}
           </div>
           <ul class="gen-strategy-bullets">
             ${gradeInfo.focusPoints.map((pt) => `<li>${escapeHtml(pt)}</li>`).join('')}
@@ -411,28 +625,51 @@
       ${toolHtml}
     `;
 
-    bindEvents(container, st, gradeInfo, domainInfo, goalInfo);
+    bindEvents(container, ctx);
   }
 
-  function bindEvents(container, st, gradeInfo, domainInfo, goalInfo) {
+  function bindEvents(container, ctx) {
+    const { state: st } = ctx;
+
     container.querySelectorAll('[data-gen-grade]').forEach((btn) => {
       btn.addEventListener('click', () => {
         Storage.saveGenStrategyData({ grade: btn.dataset.genGrade });
         render(container);
       });
     });
+
     container.querySelectorAll('[data-gen-domain]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        Storage.saveGenStrategyData({ domain: btn.dataset.genDomain });
+        toggleDomainSelection(btn.dataset.genDomain);
         render(container);
       });
     });
+
+    const customSubjInput = document.getElementById('input-gen-custom-subject');
+    if (customSubjInput) {
+      customSubjInput.addEventListener('input', () => {
+        Storage.saveGenStrategyData({ customSubject: customSubjInput.value });
+      });
+    }
+
+    const autoDetectChk = document.getElementById('chk-gen-autodetect');
+    if (autoDetectChk) {
+      autoDetectChk.addEventListener('change', () => {
+        setAutoDetectMode(autoDetectChk.checked);
+        render(container);
+      });
+    }
+
     container.querySelectorAll('[data-gen-goal]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        Storage.saveGenStrategyData({ goal: btn.dataset.genGoal });
+        const nextGoal = btn.dataset.genGoal;
+        Storage.saveGenStrategyData({ goal: nextGoal });
+        if (nextGoal === 'clinic') activeToolTab = 'clinic';
+        else if (nextGoal === 'perf') activeToolTab = 'rubric';
         render(container);
       });
     });
+
     container.querySelectorAll('[data-gen-tool]').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeToolTab = btn.dataset.genTool;
@@ -440,7 +677,7 @@
       });
     });
 
-    // Export buttons (reusing main app's html2pdf & Google Docs A4 preview modal)
+    // Export buttons
     container.querySelectorAll('[data-gen-export-pdf]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const hooks = getHooks();
@@ -463,7 +700,8 @@
       const regenerate = (daysVal) => {
         const d = Math.max(1, Math.min(90, Number(daysVal) || 28));
         const sc = scopeInput ? scopeInput.value.trim() : st.ddayScope;
-        const routine = buildDDayRoutine(d, sc, gradeInfo, domainInfo, goalInfo);
+        const freshCtx = getSelectionContext();
+        const routine = buildDDayRoutine(d, sc, freshCtx);
         Storage.saveGenStrategyData({ ddayDaysLeft: d, ddayScope: sc, ddayRoutine: routine });
         render(container);
         getHooks().showToast?.(`D-${d} 역산 학습 루틴(${routine.length}단계)이 생성되었습니다.`, 'success');
@@ -482,11 +720,12 @@
           const cb = e.target.closest('[data-dday-check]');
           if (!cb) return;
           const idx = Number(cb.dataset.ddayCheck);
-          const cur = getState();
+          const freshCtx = getSelectionContext();
+          const cur = freshCtx.state;
           const routine =
             cur.ddayRoutine.length > 0
               ? cur.ddayRoutine.slice()
-              : buildDDayRoutine(cur.ddayDaysLeft, cur.ddayScope, gradeInfo, domainInfo, goalInfo);
+              : buildDDayRoutine(cur.ddayDaysLeft, cur.ddayScope, freshCtx);
           if (!routine[idx]) return;
           routine[idx] = { ...routine[idx], done: cb.checked };
           Storage.saveGenStrategyData({ ddayRoutine: routine });
@@ -524,16 +763,22 @@
             hooks.showToast?.('틀린 문제(또는 서술형 문항)와 내 답안을 모두 입력해 주세요.', 'error');
             return;
           }
+          const freshCtx = getSelectionContext();
           clinicBusy = true;
           runBtn.disabled = true;
-          runBtn.textContent = 'AI 오답·서술형 진단 중...';
+          runBtn.textContent = freshCtx.autoDetectMode
+            ? 'AI 자동 과목 판별 및 오답 진단 중...'
+            : 'AI 오답·서술형 진단 중...';
           try {
             const res = await Gemini.runGenClinic({
               apiKey,
               model: Storage.getModel(),
-              gradeInfo,
-              domainInfo,
-              goalInfo,
+              gradeInfo: freshCtx.gradeInfo,
+              domainInfo: freshCtx.domainInfo,
+              selectedDomains: freshCtx.selectedDomainInfos,
+              autoDetectMode: freshCtx.autoDetectMode,
+              integratedMode: freshCtx.integratedMode,
+              goalInfo: freshCtx.goalInfo,
               questionOrTopic: qText,
               studentAnswer: aText,
             });
@@ -575,16 +820,22 @@
             hooks.showToast?.('수행평가 주제 또는 수업 연계 개념을 입력해 주세요.', 'error');
             return;
           }
+          const freshCtx = getSelectionContext();
           rubricBusy = true;
           runBtn.disabled = true;
-          runBtn.textContent = '4단계 보고서·세특 설계 중...';
+          runBtn.textContent = freshCtx.autoDetectMode
+            ? 'AI 자동 과목 판별 및 보고서 설계 중...'
+            : '4단계 보고서·세특 설계 중...';
           try {
             const res = await Gemini.runGenRubricDesign({
               apiKey,
               model: Storage.getModel(),
-              gradeInfo,
-              domainInfo,
-              goalInfo,
+              gradeInfo: freshCtx.gradeInfo,
+              domainInfo: freshCtx.domainInfo,
+              selectedDomains: freshCtx.selectedDomainInfos,
+              autoDetectMode: freshCtx.autoDetectMode,
+              integratedMode: freshCtx.integratedMode,
+              goalInfo: freshCtx.goalInfo,
               topic,
               rubricText,
             });
@@ -606,24 +857,28 @@
 
   global.StudyApp = global.StudyApp || {};
   global.StudyApp.GenStrategy = {
+    GRADE_SPECS,
+    DOMAIN_SPECS,
+    GOAL_SPECS,
     render,
     getState,
+    getSelectionContext,
+    toggleDomainSelection,
+    setAutoDetectMode,
     getExportMeta: (kind) => {
-      const st = getState();
-      const gradeInfo = GRADE_SPECS[st.grade];
-      const domainInfo = DOMAIN_SPECS[st.domain];
+      const ctx = getSelectionContext();
       if (kind === 'gen-clinic') {
         return {
-          title: `${gradeInfo.short} ${domainInfo.label} 서술형·오답 원인 AI 클리닉`,
+          title: `${ctx.gradeInfo.short} ${ctx.domainSummaryLabel} 서술형·오답 원인 AI 클리닉`,
           docTypeLabel: '오답클리닉',
-          content: st.clinicResult || '',
+          content: ctx.state.clinicResult || '',
         };
       }
       if (kind === 'gen-rubric') {
         return {
-          title: st.rubricTopic || `${gradeInfo.short} ${domainInfo.label} 수행평가·세특 설계안`,
+          title: ctx.state.rubricTopic || `${ctx.gradeInfo.short} ${ctx.domainSummaryLabel} 수행평가·세특 설계안`,
           docTypeLabel: '수행평가_세특설계',
-          content: st.rubricResult || '',
+          content: ctx.state.rubricResult || '',
         };
       }
       return null;
