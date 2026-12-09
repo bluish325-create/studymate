@@ -640,7 +640,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: clip;
+  overflow: visible;
 }
 
 /* Empty AI CTA Card */
@@ -958,15 +958,15 @@
 
 .chat-container {
   flex: 1;
-  min-height: 0;
+  min-height: 420px;
   display: flex;
   flex-direction: column;
 }
 
 .chat-messages {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  min-height: 260px;
+  overflow-y: visible;
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
@@ -4263,10 +4263,11 @@
   display: flex;
   flex-direction: column;
   background: var(--bg-app);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .iaea-topbar {
+  position: static;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4353,7 +4354,7 @@
 .iaea-body {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: visible;
   padding: 18px 22px 28px;
   display: flex;
   flex-direction: column;
@@ -4818,6 +4819,14 @@
   .pane-scroll,
   .ai-panel-content {
     padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .chat-messages {
+    padding: 14px 12px;
+  }
+
+  .chat-bubble {
+    max-width: 92%;
   }
 
   /* Comfortable 40px-44px Touch Targets for Buttons & Tabs */
