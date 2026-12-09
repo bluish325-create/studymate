@@ -5177,19 +5177,22 @@
     font-size: 16px !important;
   }
 
-  /* Mobile full-page natural scroll — remove any fixed height/overflow clipping */
+  /* Mobile full-page natural single scroll (no double scroll, no address-bar jump, 60fps GPU-friendly) */
   html,
   body {
     height: auto !important;
-    min-height: 100dvh !important;
+    min-height: 100svh !important;
+    min-height: calc(var(--vh, 1svh) * 100) !important;
     max-height: none !important;
     overflow-x: clip !important;
     overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
   }
 
   .app-shell {
     height: auto !important;
-    min-height: 100dvh !important;
+    min-height: 100svh !important;
+    min-height: calc(var(--vh, 1svh) * 100) !important;
     max-height: none !important;
     overflow: visible !important;
   }
@@ -5209,7 +5212,48 @@
   .iaea-body {
     height: auto !important;
     max-height: none !important;
-    overflow: visible !important;
+    overflow-y: visible !important;
+    overflow-x: visible !important;
+  }
+
+  /* Guarantee zero horizontal clipping across all flex/grid children during view transitions */
+  .app-body > *,
+  .workspace > *,
+  .pane > *,
+  .pane-scroll > *,
+  .iaea-body > *,
+  .ia-studio-grid > *,
+  .ea-desk-grid > *,
+  .trans-compare-grid > *,
+  .guide-cards-grid > * {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* Eliminate heavy GPU backdrop-filter blurs & multi-layer shadows on mobile for smooth 60fps scrolling */
+  .modal-backdrop,
+  .sidebar-backdrop,
+  .track-launcher-overlay,
+  .translator-popover,
+  .quota-popover,
+  .timer-popover {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .iaea-card,
+  .note-card,
+  .ai-empty-card,
+  .score-result-card,
+  .track-choice-card,
+  .trans-doc-card,
+  .guide-action-card,
+  .ea-paper-card,
+  .modal-card,
+  .translator-popover,
+  .subject-switcher-menu {
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12) !important;
   }
 
   .material-header {

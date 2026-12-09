@@ -2696,6 +2696,7 @@
     if (global.StudyApp && global.StudyApp.IAEA) {
       global.StudyApp.IAEA.onSubjectChanged();
     }
+    resetMobileTransientUI(true);
   }
 
   function selectNote(noteId) {
@@ -2706,7 +2707,7 @@
     persistLastState();
     renderSidebar();
     renderWorkspace();
-    closeMobileSidebar();
+    resetMobileTransientUI(true);
   }
 
   function requestDeleteActiveNote() {
@@ -2976,12 +2977,30 @@
     $('sidebar-backdrop').classList.remove('open');
   }
 
+  function resetMobileTransientUI(shouldScrollTop) {
+    closeMobileSidebar();
+    toggleSubjectSwitcher(false);
+    closeQuotaPopover();
+    closeTimerPopover();
+    if (global.StudyApp && global.StudyApp.Translator) {
+      global.StudyApp.Translator.hidePopover(false);
+    }
+    if (shouldScrollTop !== false && window.innerWidth <= 768) {
+      try {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      } catch (_) {
+        window.scrollTo(0, 0);
+      }
+    }
+  }
+
   function setMobilePane(pane) {
     state.mobilePane = pane;
     $('workspace').setAttribute('data-mobile-pane', pane);
     document.querySelectorAll('.pane-switch-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mobileTarget === pane);
     });
+    resetMobileTransientUI(true);
   }
 
   // =========================================================================
@@ -5042,6 +5061,27 @@
         }
       });
     }
+
+    // Reset scroll & close transient overlays whenever switching top workspace modes or IA·EA subtabs on mobile
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-workspace-mode], [data-iaea-tab], [data-gen-tool], [data-ai-tab]')) {
+        resetMobileTransientUI(true);
+      }
+    });
+
+    // Update stable --vh token on orientation / width changes (avoids mobile address-bar jitter)
+    let lastVhWidth = window.innerWidth;
+    const syncViewportVh = () => {
+      document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
+    };
+    syncViewportVh();
+    window.addEventListener('orientationchange', () => setTimeout(syncViewportVh, 150));
+    window.addEventListener('resize', () => {
+      if (Math.abs(window.innerWidth - lastVhWidth) > 20) {
+        lastVhWidth = window.innerWidth;
+        syncViewportVh();
+      }
+    });
 
     // Global AI Difficulty Selector Sync (Basic / Standard / Advanced)
     const syncDifficultyUI = () => {

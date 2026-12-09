@@ -3,7 +3,7 @@
    Caches core static app shell while bypassing Gemini API traffic completely
    ========================================================================== */
 
-const CACHE_NAME = 'ib-studymate-static-v16';
+const CACHE_NAME = 'ib-studymate-static-v17';
 
 const CORE_ASSETS = [
   './',
@@ -11,19 +11,19 @@ const CORE_ASSETS = [
   './manifest.json',
   './icons/icon-192.svg',
   './icons/icon-512.svg',
-  './css/variables.css?v=16',
-  './css/layout.css?v=16',
-  './css/components.css?v=16',
-  './js/storage.js?v=16',
-  './js/markdown.js?v=16',
-  './js/gemini.js?v=16',
-  './js/sampleData.js?v=16',
-  './js/guide.js?v=16',
-  './js/genStrategy.js?v=16',
-  './js/iaea.js?v=16',
-  './js/translator.js?v=16',
-  './js/feedback.js?v=16',
-  './js/app.js?v=16',
+  './css/variables.css?v=17',
+  './css/layout.css?v=17',
+  './css/components.css?v=17',
+  './js/storage.js?v=17',
+  './js/markdown.js?v=17',
+  './js/gemini.js?v=17',
+  './js/sampleData.js?v=17',
+  './js/guide.js?v=17',
+  './js/genStrategy.js?v=17',
+  './js/iaea.js?v=17',
+  './js/translator.js?v=17',
+  './js/feedback.js?v=17',
+  './js/app.js?v=17',
 ];
 
 self.addEventListener('install', (event) => {

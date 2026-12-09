@@ -19,6 +19,7 @@
   /* Layout Dimensions */
   --header-height: 60px;
   --sidebar-width: 280px;
+  --vh: 1svh;
 
   /* Transitions */
   --ease-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);

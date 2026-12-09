@@ -544,7 +544,7 @@ a:hover {
     display: flex;
   }
 
-  /* Sidebar becomes slide-over drawer (closed by default, flush left when open) */
+  /* Sidebar becomes GPU-accelerated slide-over drawer (closed by default, flush left when open) */
   .sidebar {
     position: fixed;
     top: 0;
@@ -555,18 +555,20 @@ a:hover {
     box-sizing: border-box;
     overflow-x: hidden;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    transform: translateX(-105%);
+    transform: translate3d(-105%, 0, 0);
+    will-change: transform;
     visibility: hidden;
     pointer-events: none;
-    transition: transform var(--ease-normal), visibility var(--ease-normal);
-    box-shadow: var(--shadow-lg);
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 220ms ease;
+    box-shadow: 2px 0 12px rgba(15, 23, 42, 0.16);
     z-index: 1000;
   }
 
   .sidebar.open {
-    transform: translateX(0);
+    transform: translate3d(0, 0, 0);
     visibility: visible;
     pointer-events: auto;
   }
@@ -593,9 +595,9 @@ a:hover {
     display: block;
     position: fixed;
     inset: 0;
-    background: var(--bg-overlay);
+    background: rgba(15, 23, 42, 0.52);
     z-index: 990;
-    backdrop-filter: blur(2px);
+    backdrop-filter: none;
   }
 
   /* Workspace shows one pane at a time */
