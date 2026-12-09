@@ -544,24 +544,49 @@ a:hover {
     display: flex;
   }
 
-  /* Sidebar becomes slide-over drawer */
+  /* Sidebar becomes slide-over drawer (closed by default, flush left when open) */
   .sidebar {
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
-    width: min(310px, 86vw);
+    width: min(82vw, 320px);
+    max-width: 82vw;
+    box-sizing: border-box;
+    overflow-x: hidden;
     overflow-y: auto;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    transform: translateX(-100%);
-    transition: transform var(--ease-normal);
+    transform: translateX(-105%);
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform var(--ease-normal), visibility var(--ease-normal);
     box-shadow: var(--shadow-lg);
-    z-index: 60;
+    z-index: 1000;
   }
 
   .sidebar.open {
     transform: translateX(0);
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .sidebar-header,
+  .sidebar-title-row,
+  .sidebar-search-row,
+  .sidebar .search-box,
+  .sidebar .search-input {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .sidebar-search-row {
+    width: 100%;
+  }
+
+  .sidebar .search-input {
+    width: 100%;
   }
 
   .sidebar-backdrop.open {
@@ -569,7 +594,7 @@ a:hover {
     position: fixed;
     inset: 0;
     background: var(--bg-overlay);
-    z-index: 55;
+    z-index: 990;
     backdrop-filter: blur(2px);
   }
 

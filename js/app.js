@@ -5326,6 +5326,7 @@
     applyTheme(Storage.getTheme());
     applyCurriculumTrackUI();
     updateApiStatusUI();
+    closeMobileSidebar();
     bindEvents();
 
     try {

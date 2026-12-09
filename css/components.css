@@ -5177,27 +5177,87 @@
     font-size: 16px !important;
   }
 
-  /* Compact, horizontally scrollable single-row top header (no wrapping or overlap) */
+  /* Mobile full-page natural scroll — remove any fixed height/overflow clipping */
+  html,
+  body {
+    height: auto !important;
+    min-height: 100dvh !important;
+    max-height: none !important;
+    overflow-x: clip !important;
+    overflow-y: auto !important;
+  }
+
+  .app-shell {
+    height: auto !important;
+    min-height: 100dvh !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .app-body,
+  .workspace,
+  .pane,
+  .pane-material,
+  .pane-ai,
+  .pane-scroll,
+  .material-header,
+  .ai-header,
+  .ai-panel-content,
+  .chat-container,
+  .chat-messages,
+  .iaea-workspace,
+  .iaea-body {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .material-header {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .note-type-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .note-type-chip {
+    min-height: 36px;
+    padding: 6px 10px;
+    line-height: 1.3;
+  }
+
+  /* Clean 2-row compact mobile header — zero right-edge clipping */
   .app-header {
-    padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
+    height: auto;
+    overflow: visible;
+  }
+
+  .header-left {
+    width: 100%;
     gap: 6px;
     overflow-x: auto;
-    overflow-y: hidden;
+    white-space: nowrap;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
   }
 
-  .app-header::-webkit-scrollbar {
+  .header-left::-webkit-scrollbar,
+  .header-right::-webkit-scrollbar {
     display: none;
-  }
-
-  .header-left {
-    gap: 4px;
   }
 
   .brand-btn {
     padding: 4px 6px;
     gap: 6px;
+    flex-shrink: 0;
   }
 
   .brand-logo {
@@ -5213,6 +5273,7 @@
   .workspace-mode-switcher {
     margin-left: 2px;
     padding: 2px;
+    flex-shrink: 0;
   }
 
   .ws-mode-btn {
@@ -5222,13 +5283,20 @@
   }
 
   .header-right {
-    gap: 5px;
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+    overflow-x: auto;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
 
-  /* Icon-focused compact touch pills on narrow mobile screens */
+  /* Icon-focused compact touch pills on narrow mobile screens (all 8 fit cleanly in 360px+) */
   .header-right .api-status-label,
   #timer-toggle-text,
-  .timer-live-display {
+  .timer-live-display,
+  .quota-mini-bar {
     display: none !important;
   }
 
@@ -5237,9 +5305,10 @@
   .header-right .timer-toggle-btn,
   .header-right .timer-counter-btn,
   .header-right .quota-pill {
-    min-height: 40px;
-    min-width: 40px;
-    padding: 0 9px;
+    min-height: 36px;
+    min-width: 34px;
+    padding: 0 6px;
+    font-size: 11px;
     justify-content: center;
   }
 
