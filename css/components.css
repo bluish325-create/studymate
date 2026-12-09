@@ -4645,6 +4645,90 @@
 }
 
 /* ==========================================================================
+   PC Desktop Fixed App Shell & Independent Panel Scroll (>= 769px Only)
+   Mobile (<= 768px) retains natural full-page vertical document scrolling.
+   ========================================================================== */
+
+@media (min-width: 769px) {
+  html,
+  body {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-shell {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .sidebar {
+    min-height: 0;
+  }
+
+  .sidebar-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .workspace {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .pane {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .pane-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .ai-panel-content {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .chat-container {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .chat-messages {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .iaea-workspace {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .iaea-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+}
+
+/* ==========================================================================
    Mobile Responsive Optimization (Android Chrome & iOS Safari, <= 768px)
    ========================================================================== */
 

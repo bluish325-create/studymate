@@ -3,7 +3,7 @@
    Caches core static app shell while bypassing Gemini API traffic completely
    ========================================================================== */
 
-const CACHE_NAME = 'ib-studymate-static-v11';
+const CACHE_NAME = 'ib-studymate-static-v12';
 
 const CORE_ASSETS = [
   './',
