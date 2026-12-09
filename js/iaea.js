@@ -417,6 +417,7 @@
     const spaceBadge = document.querySelector('.iaea-space-badge');
     const tabIaBtn = document.getElementById('btn-iaea-tab-ia');
     const tabEaBtn = document.getElementById('btn-iaea-tab-ea');
+    const tabStrategyBtn = document.getElementById('btn-iaea-tab-strategy');
 
     if (spaceBadge) {
       spaceBadge.textContent = gen ? '🏫 내신·수능 대비실' : '🎯 IA · EA 대비실';
@@ -426,6 +427,9 @@
     }
     if (tabEaBtn) {
       tabEaBtn.textContent = gen ? '② 내신·수능 변형 문제실' : '② EA 실전 시험실 (Paper 트레이너)';
+    }
+    if (tabStrategyBtn) {
+      tabStrategyBtn.classList.toggle('hidden', !gen);
     }
 
     if (selectEl) {
@@ -1396,18 +1400,34 @@
     }
 
     if (isGeneralTrack()) {
-      if (activeSubTab === 'ia') renderSeteukTab(subject);
-      else renderCsatTab(subject);
+      if (activeSubTab === 'strategy' && global.StudyApp?.GenStrategy) {
+        global.StudyApp.GenStrategy.render(document.getElementById('iaea-body'));
+      } else if (activeSubTab === 'ia') {
+        renderSeteukTab(subject);
+      } else {
+        renderCsatTab(subject);
+      }
     } else {
+      if (activeSubTab === 'strategy') activeSubTab = 'ia';
       if (activeSubTab === 'ia') renderIATab(subject);
       else renderEATab(subject);
     }
   }
 
   function setMode(mode, subTab) {
-    activeMode = mode === 'iaea' ? 'iaea' : 'study';
-    if (subTab === 'ia' || subTab === 'ea') {
-      activeSubTab = subTab;
+    let highlightMode = mode;
+    if (mode === 'gen-strategy') {
+      activeMode = 'iaea';
+      activeSubTab = 'strategy';
+      highlightMode = 'gen-strategy';
+    } else {
+      activeMode = mode === 'iaea' ? 'iaea' : 'study';
+      if (subTab === 'ia' || subTab === 'ea' || subTab === 'strategy') {
+        activeSubTab = subTab;
+      } else if (activeMode === 'iaea' && activeSubTab === 'strategy') {
+        activeSubTab = 'ia';
+      }
+      highlightMode = activeMode;
     }
 
     const regularBody = document.getElementById('regular-app-body');
@@ -1419,7 +1439,7 @@
     if (iaeaWorkspace) iaeaWorkspace.classList.toggle('hidden', activeMode !== 'iaea');
 
     document.querySelectorAll('[data-workspace-mode]').forEach((btn) => {
-      const isAct = btn.dataset.workspaceMode === activeMode;
+      const isAct = btn.dataset.workspaceMode === highlightMode;
       btn.classList.toggle('active', isAct);
       btn.setAttribute('aria-selected', String(isAct));
     });

@@ -29,6 +29,7 @@
     CSAT_DATA: 'studymate_csat_trainer_v1',
     DIFFICULTY: 'studymate_ai_difficulty_v1',
     SCORE_WEIGHTS: 'studymate_score_weights_v1',
+    GEN_STRATEGY: 'studymate_gen_strategy_v1',
     FIREBASE_URL: 'studymate_firebase_url_v1',
     CHAT_NICKNAME: 'studymate_chat_nickname_v1',
     UI_THEME_COLOR: 'studymate_ui_theme_color_v1',
@@ -1011,6 +1012,23 @@
         const map = raw ? JSON.parse(raw) : {};
         map[subjectId] = cfg;
         localStorage.setItem(LS_KEYS.SCORE_WEIGHTS, JSON.stringify(map));
+      } catch (_) {}
+    },
+
+    getGenStrategyData() {
+      try {
+        const raw = localStorage.getItem(LS_KEYS.GEN_STRATEGY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (_) {
+        return {};
+      }
+    },
+
+    saveGenStrategyData(patch) {
+      try {
+        const cur = this.getGenStrategyData();
+        const next = { ...cur, ...(patch || {}), updatedAt: Date.now() };
+        localStorage.setItem(LS_KEYS.GEN_STRATEGY, JSON.stringify(next));
       } catch (_) {}
     },
 

@@ -4644,6 +4644,161 @@
   border: 1px solid var(--border-subtle);
 }
 
+/* 포산고 일반과정 AI 평가 전략실 */
+.gen-filter-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gen-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gen-filter-label {
+  min-width: 48px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.gen-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gen-filter-pill {
+  padding: 5px 11px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--ease-fast);
+}
+
+.gen-filter-pill:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.gen-filter-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.gen-strategy-summary {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gen-strategy-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gen-mini-tag {
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.gen-strategy-bullets {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.gen-tool-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 768px) {
+  .gen-tool-tabs {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gen-tool-tab {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all var(--ease-fast);
+}
+
+.gen-tool-tab:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.gen-tool-tab.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.gen-dday-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gen-dday-presets,
+.gen-dday-inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gen-dday-phases {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gen-phase-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gen-phase-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
 /* ==========================================================================
    PC Desktop Fixed App Shell & Independent Panel Scroll (>= 769px Only)
    Mobile (<= 768px) retains natural full-page vertical document scrolling.

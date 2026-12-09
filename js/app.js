@@ -650,6 +650,10 @@
     if (modeIaeaBtn) {
       modeIaeaBtn.textContent = gen ? '🏫 내신·수능 대비실' : '🎯 IA · EA 대비실';
     }
+    const modeGenStratBtn = $('btn-mode-gen-strategy');
+    if (modeGenStratBtn) {
+      modeGenStratBtn.classList.toggle('hidden', !gen);
+    }
 
     const aiTitle = $('ai-pane-title-text');
     if (aiTitle) aiTitle.textContent = gen ? '내신·수능 AI 학습 도우미' : 'IB AI 학습 도우미';
@@ -3577,6 +3581,13 @@
         `
         )
         .join('');
+    } else if (kind === 'gen-clinic' || kind === 'gen-rubric') {
+      const meta = global.StudyApp?.GenStrategy?.getExportMeta?.(kind);
+      if (!meta || !String(meta.content || '').trim()) return null;
+      docTypeLabel = meta.docTypeLabel;
+      title = meta.title;
+      markdown = meta.content;
+      bodyHtml = Markdown.render(markdown);
     } else if (EE_PANEL_META[kind]) {
       const meta = EE_PANEL_META[kind];
       const saved = note && note[meta.field];
@@ -5163,6 +5174,8 @@
       getSubjectBgHex: (s) => getSubjectBgHex(s),
       showToast: (msg, type) => showToast(msg, type),
       openSettingsApi: () => openSettingsModal('api'),
+      exportPdf: (kind, btn) => handleExportPdf(kind, btn),
+      exportGdocs: (kind) => openGdocsExportModal(kind),
     };
     if (global.StudyApp.IAEA) {
       global.StudyApp.IAEA.init();

@@ -2178,6 +2178,78 @@
         });
       });
     },
+
+    async runGenClinic({ apiKey, model, gradeInfo, domainInfo, goalInfo, questionOrTopic, studentAnswer }) {
+      return enqueueRequest(async () => {
+        const systemInstruction = [
+          `당신은 포산고등학교 일반과정 **${gradeInfo.label} · ${domainInfo.label}** 수석 평가 교사이자 오답 클리닉 전문가입니다.`,
+          `현재 학습 목표: **${goalInfo.label}**`,
+          `[학년별 평가 전략]\n${gradeInfo.strategy}`,
+          `[과목군 특화 채점 기준]\n${domainInfo.criteria}`,
+          '',
+          '[필수 출력 구조 — Markdown]',
+          '1. **4대 오답 원인 정밀 진단**: 아래 4가지 중 해당하는 원인을 명확히 판정하고 근거를 제시하세요.',
+          '   - `개념 부족` / `선지 함정` / `조건 누락` / `시간·계산 실수`',
+          '2. **내신 서술형 감점 요소 & 선지 근거 대조**:',
+          '   - 서술형 조건(글자 수, 핵심 키워드 포함, 논리 비약) 관점의 감점 포인트 및 수정 문장 제시',
+          '   - 객관식/수능형인 경우 오답 선지 함정(주체 왜곡·인과 전도·범위 과장·축 변수 오류 등)을 교과서 원문 기준으로 대조',
+          '3. **만점 모범 답안(교과 핵심 키워드 강조)**',
+          '4. **3일 뒤 · 7일 뒤 백지 재복습 체크 포인트 (3가지)**',
+          ...getMathLatexRules(),
+        ].join('\n');
+
+        const userText = [
+          `[문항 / 출제 조건 / 틀린 문제]`,
+          questionOrTopic,
+          '',
+          `[학생 작성 답안 / 풀이 과정]`,
+          studentAnswer,
+        ].join('\n');
+
+        return callGemini({
+          apiKey,
+          model,
+          systemInstruction,
+          contents: [{ role: 'user', parts: [{ text: userText }] }],
+          generationConfig: { temperature: 0.25 },
+        });
+      });
+    },
+
+    async runGenRubricDesign({ apiKey, model, gradeInfo, domainInfo, goalInfo, topic, rubricText }) {
+      return enqueueRequest(async () => {
+        const systemInstruction = [
+          `당신은 포산고등학교 일반과정 **${gradeInfo.label} · ${domainInfo.label}** 수행평가 채점 교사이자 학생부종합전형(세특) 전문 멘토입니다.`,
+          `현재 학습 목표: **${goalInfo.label}**`,
+          `[학년별 전략]\n${gradeInfo.strategy}`,
+          `[과목군 특화 기준]\n${domainInfo.criteria}`,
+          '',
+          '[필수 출력 구조 — Markdown]',
+          '1. **수행평가 루브릭 고배점 핵심 항목 분석**: 입력된 평가 기준(루브릭)에서 만점을 가르는 배점이 큰 핵심 항목과 감점 주의 포인트를 우선순위 표로 정리',
+          '2. **4단계 탐구 보고서 · 발표 개요 설계**:',
+          '   - **① 탐구 동기 (수업 개념 출발)**: 교과서·수업 프린트 개념에서 자연스럽게 출발하는 구체적 문제의식',
+          '   - **② 탐구 과정 (자료·실험·분석)**: 교과 이론 적용 방법, 활용할 공신력 있는 데이터·실험·문헌 분석 단계',
+          '   - **③ 결과 및 한계점**: 예상 결론 도출 및 탐구 방법·자료의 객관적 한계 성찰',
+          '   - **④ 후속 탐구 질문**: 심화 확장 또는 진로 연계 후속 질문 2가지',
+          '3. **생활기록부 세특(500자) 반영 포인트 & 기재 예시 문장**',
+          ...getMathLatexRules(),
+        ].join('\n');
+
+        const userText = [
+          `[수행평가 주제]: ${topic}`,
+          `[평가 기준 (루브릭 및 배점)]:`,
+          rubricText || '(루브릭 미입력 — 일반 고교 수행평가 표준 기준: 개념 정확성 30%, 탐구 과정·자료 분석 40%, 논리성·발표/보고서 완성도 30% 적용)',
+        ].join('\n');
+
+        return callGemini({
+          apiKey,
+          model,
+          systemInstruction,
+          contents: [{ role: 'user', parts: [{ text: userText }] }],
+          generationConfig: { temperature: 0.4 },
+        });
+      });
+    },
   };
 
   global.StudyApp.Gemini = Gemini;
