@@ -1496,7 +1496,10 @@
     document.querySelectorAll('[data-workspace-mode]').forEach((btn) => {
       if (btn.dataset.bound) return;
       btn.dataset.bound = 'true';
-      btn.addEventListener('click', () => setMode(btn.dataset.workspaceMode));
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setMode(btn.dataset.workspaceMode);
+      });
     });
 
     const triggerBtn = document.getElementById('btn-workspace-mode-trigger');

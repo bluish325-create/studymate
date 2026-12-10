@@ -3349,7 +3349,7 @@
       if (vhPx > 0) {
         document.documentElement.style.setProperty('--vh', `${vhPx}px`);
       }
-      if (window.innerWidth <= 768) {
+      if (window.innerWidth <= 1150) {
         if (resetScrollTop) {
           try {
             window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -3624,7 +3624,7 @@
     if (global.StudyApp && global.StudyApp.Translator) {
       global.StudyApp.Translator.hidePopover(false);
     }
-    if (shouldScrollTop !== false && window.innerWidth <= 768) {
+    if (shouldScrollTop !== false && window.innerWidth <= 1150) {
       try {
         window.scrollTo({ top: 0, behavior: 'instant' });
       } catch (_) {
@@ -4314,7 +4314,7 @@
 
   function isMobileDevice() {
     const ua = navigator.userAgent || '';
-    return window.innerWidth <= 768 || /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    return window.innerWidth <= 1150 || /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
   }
 
   function isIOSSafari() {
@@ -5134,7 +5134,7 @@
         chatInput.setSelectionRange(len, len);
       } catch (_) {}
       chatInput.scrollTop = chatInput.scrollHeight;
-      if (window.innerWidth <= 768) {
+      if (window.innerWidth <= 1150) {
         chatInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     };
@@ -6146,6 +6146,21 @@
   function bindEvents() {
     bindAssignmentEvents();
     bindHandwritingEvents();
+
+    // Smooth horizontal mouse-wheel scrolling for PC header utility bar when narrow
+    const headerRightEl = document.querySelector('.header-right');
+    if (headerRightEl) {
+      headerRightEl.addEventListener(
+        'wheel',
+        (e) => {
+          if (window.innerWidth > 1150 && headerRightEl.scrollWidth > headerRightEl.clientWidth && e.deltaY !== 0) {
+            headerRightEl.scrollLeft += e.deltaY;
+            e.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+    }
     // Unified Subject Settings Dropdown (Switch · Edit · Delete · Add)
     const btnSubjectSwitcher = $('btn-subject-switcher');
     const subjectSwitcherMenu = $('subject-switcher-menu');
