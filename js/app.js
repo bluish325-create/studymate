@@ -827,6 +827,9 @@
     if (scoreLabelInput) {
       scoreLabelInput.placeholder = gen ? '예: 1학기 중간고사, 6월 학평, 단원평가' : '예: Paper 1 기출, 단원 평가, Mock Exam';
     }
+    if (global.StudyApp && global.StudyApp.IAEA && typeof global.StudyApp.IAEA.syncTriggerLabel === 'function') {
+      global.StudyApp.IAEA.syncTriggerLabel();
+    }
   }
 
   function openTrackLauncher(allowClose) {
@@ -4686,20 +4689,11 @@
     if (toggleText) toggleText.textContent = timerState.running ? '타이머 종료' : '타이머 시작';
 
     if (stateBadge) {
-      if (!timerState.running) {
-        stateBadge.className = 'timer-state-badge idle';
-        stateBadge.textContent = '대기';
-      } else if (timerState.mode === 'studying') {
-        stateBadge.className = 'timer-state-badge studying';
-        stateBadge.textContent = '공부 중';
-      } else {
-        stateBadge.className = 'timer-state-badge resting';
-        stateBadge.textContent = '휴식/이탈 중';
-      }
+      stateBadge.classList.add('hidden');
     }
 
     if (liveDisplay) {
-      liveDisplay.textContent = `공부: ${formatDurationHMS(today.studySec)} | 휴식: ${formatDurationHMS(today.restSec)}`;
+      liveDisplay.textContent = formatDurationHMS(today.studySec);
     }
 
     const pop = $('timer-popover');
@@ -4875,20 +4869,23 @@
 
   function updateAssignmentNavBadge() {
     const badge = $('assignment-nav-badge');
-    if (!badge) return;
+    const triggerBadge = $('ws-trigger-badge');
     const list = Storage.getAssignments();
     const activeSubjId = state.activeSubjectId;
     const incompleteCount = activeSubjId
       ? list.filter((a) => a.subjectId === activeSubjId && a.status !== 'done').length
       : list.filter((a) => a.status !== 'done').length;
 
-    if (incompleteCount > 0) {
-      badge.textContent = String(incompleteCount);
-      badge.classList.remove('hidden');
-    } else {
-      badge.textContent = '0';
-      badge.classList.add('hidden');
-    }
+    [badge, triggerBadge].forEach((el) => {
+      if (!el) return;
+      if (incompleteCount > 0) {
+        el.textContent = String(incompleteCount);
+        el.classList.remove('hidden');
+      } else {
+        el.textContent = '0';
+        el.classList.add('hidden');
+      }
+    });
   }
 
   function populateAssignmentModalSelects(selectedSubjectId, selectedType) {

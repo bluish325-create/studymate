@@ -3261,11 +3261,17 @@
 }
 
 .timer-live-display {
+  display: inline-block;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   color: var(--text-primary);
+  letter-spacing: 0.02em;
+}
+
+.timer-state-badge {
+  display: none !important;
 }
 
 .timer-popover {
@@ -3376,11 +3382,7 @@
   gap: 8px;
 }
 
-@media (max-width: 1360px) {
-  .timer-live-display {
-    display: none;
-  }
-}
+/* Keep HH:MM:SS study timer visible at all desktop & mobile widths */
 
 /* ==========================================================================
    Sidebar Quick Subject Switcher Pill & Dropdown Menu
@@ -4212,38 +4214,86 @@
 }
 
 .workspace-mode-switcher {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
   margin-left: 4px;
-  border-radius: var(--radius-full);
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-default);
   flex-shrink: 0;
 }
 
-.ws-mode-btn {
-  padding: 4px 10px;
-  border-radius: var(--radius-full);
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
+.ws-mode-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #333d4b;
+  color: #ffffff;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: all var(--ease-fast);
+  box-shadow: var(--shadow-xs);
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.ws-mode-trigger:hover {
+  background: #3f4b5c;
+}
+
+.ws-trigger-caret {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.ws-mode-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 1000;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ws-mode-dropdown.hidden {
+  display: none !important;
+}
+
+.ws-mode-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--ease-fast), color var(--ease-fast);
 }
 
 .ws-mode-btn:hover {
+  background: var(--bg-surface-hover);
   color: var(--text-primary);
 }
 
 .ws-mode-btn.active {
-  background: var(--accent);
+  background: #333d4b;
   color: #ffffff;
-  box-shadow: var(--shadow-sm);
 }
 
 @media (max-width: 720px) {
@@ -4251,11 +4301,11 @@
     display: none;
   }
   .workspace-mode-switcher {
-    margin-left: 4px;
+    margin-left: 2px;
   }
-  .ws-mode-btn {
-    padding: 4px 8px;
-    font-size: 11px;
+  .ws-mode-trigger {
+    padding: 5px 10px;
+    font-size: 11.5px;
   }
 }
 
@@ -5336,14 +5386,13 @@
 
   .workspace-mode-switcher {
     margin-left: 2px;
-    padding: 2px;
     flex-shrink: 0;
   }
 
-  .ws-mode-btn {
-    min-height: 36px;
-    padding: 5px 9px;
-    font-size: 12px;
+  .ws-mode-trigger {
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 11.5px;
   }
 
   .header-right {
@@ -5356,12 +5405,16 @@
     scrollbar-width: none;
   }
 
-  /* Icon-focused compact touch pills on narrow mobile screens (all 8 fit cleanly in 360px+) */
+  /* Icon-focused compact touch pills on narrow mobile screens while keeping HH:MM:SS study time visible */
   .header-right .api-status-label,
   #timer-toggle-text,
-  .timer-live-display,
   .quota-mini-bar {
     display: none !important;
+  }
+
+  .header-right .timer-live-display {
+    display: inline-block !important;
+    font-size: 11.5px !important;
   }
 
   .header-right .api-status-btn,

@@ -21,9 +21,9 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="./css/variables.css?v=27" />
-  <link rel="stylesheet" href="./css/layout.css?v=27" />
-  <link rel="stylesheet" href="./css/components.css?v=27" />
+  <link rel="stylesheet" href="./css/variables.css?v=28" />
+  <link rel="stylesheet" href="./css/layout.css?v=28" />
+  <link rel="stylesheet" href="./css/components.css?v=28" />
 </head>
 <body data-accent="emerald">
   <div class="app-shell">
@@ -41,20 +41,37 @@
           <span id="brand-title-text" class="brand-title">StudyMate</span>
         </button>
 
-        <!-- Primary Workspace Mode Switcher -->
-        <div id="workspace-mode-switcher" class="workspace-mode-switcher" role="tablist" aria-label="학습 공간 전환">
-          <button id="btn-mode-study" class="ws-mode-btn active" type="button" role="tab" aria-selected="true" data-workspace-mode="study">
-            📚 일반 학습
+        <!-- Primary Workspace Mode Dropdown Switcher -->
+        <div id="workspace-mode-switcher" class="workspace-mode-switcher">
+          <button
+            id="btn-workspace-mode-trigger"
+            class="ws-mode-trigger"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="workspace-mode-menu"
+            title="학습 공간 전환 메뉴 열기"
+          >
+            <span id="ws-trigger-label">📚 일반 학습</span>
+            <span id="ws-trigger-badge" class="ws-nav-badge hidden" aria-label="미완료 과제 수">0</span>
+            <span class="ws-trigger-caret" aria-hidden="true">▾</span>
           </button>
-          <button id="btn-mode-iaea" class="ws-mode-btn" type="button" role="tab" aria-selected="false" data-workspace-mode="iaea">
-            🎯 IA · EA 대비실
-          </button>
-          <button id="btn-mode-gen-strategy" class="ws-mode-btn hidden" type="button" role="tab" aria-selected="false" data-workspace-mode="gen-strategy">
-            🎯 AI 평가 전략실
-          </button>
-          <button id="btn-mode-assignments" class="ws-mode-btn" type="button" role="tab" aria-selected="false" data-workspace-mode="assignments">
-            📋 과제 관리 <span id="assignment-nav-badge" class="ws-nav-badge hidden" aria-label="현재 과목 미완료 과제 수">0</span>
-          </button>
+
+          <div id="workspace-mode-menu" class="ws-mode-dropdown hidden" role="menu" aria-label="학습 공간 전환">
+            <button id="btn-mode-study" class="ws-mode-btn active" type="button" role="menuitem" aria-selected="true" data-workspace-mode="study">
+              📚 일반 학습
+            </button>
+            <button id="btn-mode-iaea" class="ws-mode-btn" type="button" role="menuitem" aria-selected="false" data-workspace-mode="iaea">
+              🎯 IA · EA 대비실
+            </button>
+            <button id="btn-mode-gen-strategy" class="ws-mode-btn hidden" type="button" role="menuitem" aria-selected="false" data-workspace-mode="gen-strategy">
+              🎯 AI 평가 전략실
+            </button>
+            <button id="btn-mode-assignments" class="ws-mode-btn" type="button" role="menuitem" aria-selected="false" data-workspace-mode="assignments">
+              <span>📋 과제 관리</span>
+              <span id="assignment-nav-badge" class="ws-nav-badge hidden" aria-label="현재 과목 미완료 과제 수">0</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -68,8 +85,8 @@
           </button>
 
           <button id="btn-timer-stats" class="timer-counter-btn" type="button" aria-expanded="false" aria-controls="timer-popover" title="클릭하여 날짜별·과목별 집중도 리포트 보기">
-            <span id="timer-state-badge" class="timer-state-badge idle">대기</span>
-            <span id="timer-live-display" class="timer-live-display">공부: 00:00:00 | 휴식: 00:00:00</span>
+            <span id="timer-state-badge" class="timer-state-badge idle hidden">대기</span>
+            <span id="timer-live-display" class="timer-live-display">00:00:00</span>
           </button>
 
           <div id="timer-popover" class="quota-popover timer-popover hidden" role="dialog" aria-label="공부 및 휴식 시간 통계 리포트">
@@ -1566,16 +1583,16 @@
   </script>
 
   <!-- App Modules -->
-  <script src="./js/storage.js?v=27"></script>
-  <script src="./js/markdown.js?v=27"></script>
-  <script src="./js/gemini.js?v=27"></script>
-  <script src="./js/sampleData.js?v=27"></script>
-  <script src="./js/guide.js?v=27"></script>
-  <script src="./js/genStrategy.js?v=27"></script>
-  <script src="./js/iaea.js?v=27"></script>
-  <script src="./js/translator.js?v=27"></script>
-  <script src="./js/feedback.js?v=27"></script>
-  <script src="./js/app.js?v=27"></script>
+  <script src="./js/storage.js?v=28"></script>
+  <script src="./js/markdown.js?v=28"></script>
+  <script src="./js/gemini.js?v=28"></script>
+  <script src="./js/sampleData.js?v=28"></script>
+  <script src="./js/guide.js?v=28"></script>
+  <script src="./js/genStrategy.js?v=28"></script>
+  <script src="./js/iaea.js?v=28"></script>
+  <script src="./js/translator.js?v=28"></script>
+  <script src="./js/feedback.js?v=28"></script>
+  <script src="./js/app.js?v=28"></script>
 
   <!-- PWA Service Worker Registration -->
   <script>

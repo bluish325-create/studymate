@@ -1449,6 +1449,9 @@
       btn.setAttribute('aria-selected', String(isAct));
     });
 
+    syncTriggerLabel(highlightMode);
+    closeModeMenu();
+
     if (activeMode === 'iaea') {
       render();
     } else if (activeMode === 'assignments') {
@@ -1460,12 +1463,66 @@
     }
   }
 
+  function getModeLabelText(btn) {
+    if (!btn) return '📚 일반 학습';
+    if (btn.dataset.workspaceMode === 'assignments') {
+      return '📋 과제 관리';
+    }
+    return String(btn.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function syncTriggerLabel(overrideMode) {
+    const labelEl = document.getElementById('ws-trigger-label');
+    if (!labelEl) return;
+    const targetMode =
+      overrideMode ||
+      (activeMode === 'iaea' && activeSubTab === 'strategy' ? 'gen-strategy' : activeMode);
+    const activeBtn =
+      document.querySelector(`[data-workspace-mode="${targetMode}"]`) ||
+      document.querySelector('[data-workspace-mode].active');
+    if (activeBtn) {
+      labelEl.textContent = getModeLabelText(activeBtn);
+    }
+  }
+
+  function closeModeMenu() {
+    const menu = document.getElementById('workspace-mode-menu');
+    const trigger = document.getElementById('btn-workspace-mode-trigger');
+    if (menu) menu.classList.add('hidden');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  }
+
   function init() {
     document.querySelectorAll('[data-workspace-mode]').forEach((btn) => {
       if (btn.dataset.bound) return;
       btn.dataset.bound = 'true';
       btn.addEventListener('click', () => setMode(btn.dataset.workspaceMode));
     });
+
+    const triggerBtn = document.getElementById('btn-workspace-mode-trigger');
+    const modeMenu = document.getElementById('workspace-mode-menu');
+    const switcherWrap = document.getElementById('workspace-mode-switcher');
+    if (triggerBtn && modeMenu && !triggerBtn.dataset.bound) {
+      triggerBtn.dataset.bound = 'true';
+      triggerBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = modeMenu.classList.contains('hidden');
+        modeMenu.classList.toggle('hidden', !willOpen);
+        triggerBtn.setAttribute('aria-expanded', String(willOpen));
+      });
+      document.addEventListener('click', (e) => {
+        if (!modeMenu.classList.contains('hidden') && switcherWrap && !switcherWrap.contains(e.target)) {
+          closeModeMenu();
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !modeMenu.classList.contains('hidden')) {
+          closeModeMenu();
+          triggerBtn.focus();
+        }
+      });
+    }
+    syncTriggerLabel();
 
     document.querySelectorAll('[data-iaea-tab]').forEach((btn) => {
       if (btn.dataset.bound) return;
@@ -1495,6 +1552,7 @@
     init,
     setMode,
     render,
+    syncTriggerLabel,
     getMode: () => activeMode,
     onSubjectChanged: () => {
       stopEATimer();
