@@ -553,6 +553,7 @@
     if (switcherMenu && !switcherMenu.classList.contains('hidden')) {
       renderSubjectSwitcherMenu();
     }
+    updateAssignmentNavBadge();
   }
 
   function renderSubjectSwitcherMenu() {
@@ -862,6 +863,10 @@
     renderTimerUI();
     if (global.StudyApp && global.StudyApp.IAEA) {
       global.StudyApp.IAEA.onSubjectChanged();
+    }
+    updateAssignmentNavBadge();
+    if (global.StudyApp && global.StudyApp.IAEA && global.StudyApp.IAEA.getMode() === 'assignments') {
+      renderAssignmentsWorkspace();
     }
     closeTrackLauncher();
 
@@ -1297,6 +1302,8 @@
     renderStrategyBanner();
     renderEEWordCount(note);
     renderAttachments(note);
+    loadHandwritingForNote(note);
+    renderCoachingCard(note);
     updateContextPill();
     renderAiPanel();
     if (global.StudyApp && global.StudyApp.Translator) {
@@ -1455,6 +1462,10 @@
     const note = getActiveNote();
     const subject = getActiveSubject();
     const container = $('ai-panel-content');
+    const paneAi = $('pane-ai');
+    if (paneAi) {
+      paneAi.classList.toggle('is-chat-mode', state.activeAiTab === 'chat');
+    }
     if (!note || !subject) {
       container.innerHTML = '';
       return;
@@ -2012,6 +2023,17 @@
     if (msgBox) {
       msgBox.scrollTop = msgBox.scrollHeight;
     }
+    autoResizeChatInput($('chat-input'));
+  }
+
+  function autoResizeChatInput(el) {
+    const target = el || $('chat-input');
+    if (!target) return;
+    target.style.height = 'auto';
+    const maxH = 160;
+    const nextH = Math.max(44, Math.min(target.scrollHeight, maxH));
+    target.style.height = `${nextH}px`;
+    target.style.overflowY = target.scrollHeight > maxH ? 'auto' : 'hidden';
   }
 
   // =========================================================================
@@ -3123,7 +3145,10 @@
       timestamp: Date.now(),
     });
 
-    if (inputEl) inputEl.value = '';
+    if (inputEl) {
+      inputEl.value = '';
+      autoResizeChatInput(inputEl);
+    }
     state.loading.chat = true;
     state.loading.statusText = '';
     renderAiPanel();
@@ -3288,12 +3313,67 @@
   // =========================================================================
   // Modals & Mobile Navigation
   // =========================================================================
+  function restoreViewportAfterModal(resetScrollTop) {
+    // 1. Dismiss any mobile virtual keyboard cleanly
+    const activeEl = document.activeElement;
+    if (
+      activeEl &&
+      (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')
+    ) {
+      try {
+        activeEl.blur();
+      } catch (_) {}
+    }
+
+    // 2. Remove any scroll-lock classes or inline overflow/height overrides
+    const anyModalOpen = Boolean(document.querySelector('.modal-backdrop.open'));
+    if (!anyModalOpen) {
+      document.documentElement.classList.remove('modal-open', 'no-scroll');
+      document.body.classList.remove('modal-open', 'no-scroll');
+      document.documentElement.style.overflow = '';
+      document.documentElement.style.overflowY = '';
+      document.documentElement.style.height = '';
+      document.body.style.overflow = '';
+      document.body.style.overflowY = '';
+      document.body.style.position = '';
+      document.body.style.height = '';
+      document.body.style.top = '';
+      document.body.style.width = '';
+    }
+
+    const syncVhNow = () => {
+      const vhPx = (window.visualViewport ? window.visualViewport.height : window.innerHeight) * 0.01;
+      if (vhPx > 0) {
+        document.documentElement.style.setProperty('--vh', `${vhPx}px`);
+      }
+      if (window.innerWidth <= 768) {
+        if (resetScrollTop) {
+          try {
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+          } catch (_) {
+            window.scrollTo(0, 0);
+          }
+        }
+      } else {
+        window.dispatchEvent(new Event('resize'));
+      }
+    };
+
+    requestAnimationFrame(() => {
+      syncVhNow();
+      setTimeout(syncVhNow, 120);
+    });
+  }
+
   function openModal(id) {
-    $(id).classList.add('open');
+    const el = $(id);
+    if (!el) return;
+    el.classList.add('open');
   }
 
   function closeModal(id) {
-    $(id).classList.remove('open');
+    const el = $(id);
+    if (el) el.classList.remove('open');
     if (id === 'settings-modal') {
       applyFixedAppThemeColor(Storage.getUiThemeColor());
     }
@@ -3302,6 +3382,7 @@
       state.activePreviewBlobUrl = null;
       $('preview-modal-body').innerHTML = '';
     }
+    restoreViewportAfterModal(id === 'assignment-modal');
   }
 
   function openConfirmModal(title, message, onConfirm) {
@@ -4727,7 +4808,1347 @@
     }
   }
 
+  // =========================================================================
+  // Assignment & Deadline Tracker (IB + General Track)
+  // =========================================================================
+  const ASSIGN_TYPES_IB = ['IA', 'EE', 'TOK', 'Problem Set', '기타'];
+  const ASSIGN_TYPES_GENERAL = ['수행평가', '교과 프린트·숙제', '탐구 보고서', '지필 대비', '기타'];
+  const ASSIGN_STATUS_LABELS = {
+    todo: '시작 전',
+    in_progress: '진행 중',
+    review: '검토·수정',
+    done: '제출 완료',
+  };
+  const ASSIGN_PRIORITY_LABELS = {
+    high: '높음',
+    medium: '보통',
+    low: '낮음',
+  };
+
+  const assignState = {
+    filterMode: 'all', // 'all' | 'urgent' | 'active' | 'done'
+    subjectFilter: 'all',
+    searchQuery: '',
+    editingId: null,
+    busySubtaskId: null,
+  };
+
+  function getLocalTodayIso(offsetDays) {
+    const d = new Date();
+    if (offsetDays) d.setDate(d.getDate() + offsetDays);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function computeDDayInfo(dueDateStr, isDone) {
+    if (isDone) {
+      return { diffDays: 9999, label: '제출 완료', badgeClass: 'done', isUrgent: false, isOverdue: false };
+    }
+    if (!dueDateStr) {
+      return { diffDays: 999, label: '마감 미정', badgeClass: 'normal', isUrgent: false, isOverdue: false };
+    }
+    const [y, m, d] = dueDateStr.split('-').map(Number);
+    const due = new Date(y, (m || 1) - 1, d || 1);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diffDays = Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diffDays < 0) {
+      return {
+        diffDays,
+        label: `지연(D+${Math.abs(diffDays)})`,
+        badgeClass: 'overdue',
+        isUrgent: true,
+        isOverdue: true,
+      };
+    }
+    if (diffDays === 0) {
+      return { diffDays: 0, label: 'D-Day', badgeClass: 'dday', isUrgent: true, isOverdue: false };
+    }
+    if (diffDays <= 3) {
+      return { diffDays, label: `D-${diffDays}`, badgeClass: 'soon', isUrgent: true, isOverdue: false };
+    }
+    return { diffDays, label: `D-${diffDays}`, badgeClass: 'normal', isUrgent: false, isOverdue: false };
+  }
+
+  function updateAssignmentNavBadge() {
+    const badge = $('assignment-nav-badge');
+    if (!badge) return;
+    const list = Storage.getAssignments();
+    const activeSubjId = state.activeSubjectId;
+    const incompleteCount = activeSubjId
+      ? list.filter((a) => a.subjectId === activeSubjId && a.status !== 'done').length
+      : list.filter((a) => a.status !== 'done').length;
+
+    if (incompleteCount > 0) {
+      badge.textContent = String(incompleteCount);
+      badge.classList.remove('hidden');
+    } else {
+      badge.textContent = '0';
+      badge.classList.add('hidden');
+    }
+  }
+
+  function populateAssignmentModalSelects(selectedSubjectId, selectedType) {
+    const gen = isGeneralTrack();
+    const subjSelect = $('assign-subject-select');
+    const typeSelect = $('assign-type-select');
+    const titleInput = $('assign-title-input');
+
+    if (subjSelect) {
+      if (state.subjects.length === 0) {
+        subjSelect.innerHTML = '<option value="">등록된 과목 없음</option>';
+      } else {
+        subjSelect.innerHTML = state.subjects
+          .map((s) => `<option value="${Markdown.escapeHtml(s.id)}">${Markdown.escapeHtml(formatSubjectDisplay(s))}</option>`)
+          .join('');
+        const targetId =
+          selectedSubjectId && state.subjects.some((s) => s.id === selectedSubjectId)
+            ? selectedSubjectId
+            : state.activeSubjectId || state.subjects[0].id;
+        subjSelect.value = targetId;
+      }
+    }
+
+    if (typeSelect) {
+      const types = gen ? ASSIGN_TYPES_GENERAL : ASSIGN_TYPES_IB;
+      typeSelect.innerHTML = types
+        .map((t) => `<option value="${Markdown.escapeHtml(t)}">${Markdown.escapeHtml(t)}</option>`)
+        .join('');
+      typeSelect.value = selectedType && types.includes(selectedType) ? selectedType : types[0];
+    }
+
+    if (titleInput) {
+      titleInput.placeholder = gen
+        ? '예: 물리학 역학과 에너지 수행평가 보고서'
+        : '예: IB Math HL IA 초안 제출, History Paper 1 과제';
+    }
+  }
+
+  function openAssignmentModal(editId) {
+    const list = Storage.getAssignments();
+    const target = editId ? list.find((a) => a.id === editId) : null;
+    assignState.editingId = target ? target.id : null;
+
+    $('assignment-modal-title').textContent = target ? '과제 수정' : '+ 새 과제 추가';
+    $('btn-save-assignment').textContent = target ? '수정 저장' : '과제 저장';
+
+    populateAssignmentModalSelects(target?.subjectId, target?.type);
+    $('assign-title-input').value = target ? target.title : '';
+    $('assign-memo-input').value = target ? target.memo || '' : '';
+    $('assign-due-input').value = target?.dueDate || getLocalTodayIso(3);
+    $('assign-priority-select').value = target?.priority || 'medium';
+    $('assign-status-select').value = target?.status || 'todo';
+
+    openModal('assignment-modal');
+    setTimeout(() => $('assign-title-input')?.focus(), 50);
+  }
+
+  function handleAssignmentFormSubmit(e) {
+    e.preventDefault();
+    const subjectId = $('assign-subject-select').value;
+    const type = $('assign-type-select').value;
+    const title = $('assign-title-input').value.trim();
+    const memo = $('assign-memo-input').value.trim();
+    const dueDate = $('assign-due-input').value;
+    const priority = $('assign-priority-select').value || 'medium';
+    const status = $('assign-status-select').value || 'todo';
+
+    if (!title) {
+      showToast('과제명을 입력해 주세요.', 'error');
+      return;
+    }
+    if (!dueDate) {
+      showToast('마감일을 선택해 주세요.', 'error');
+      return;
+    }
+
+    const subj = state.subjects.find((s) => s.id === subjectId);
+    const list = Storage.getAssignments().slice();
+
+    if (assignState.editingId) {
+      const idx = list.findIndex((a) => a.id === assignState.editingId);
+      if (idx !== -1) {
+        list[idx] = {
+          ...list[idx],
+          subjectId,
+          subjectName: subj ? formatSubjectDisplay(subj) : list[idx].subjectName || '기타 과목',
+          subjectColor: subj ? getSubjectBgHex(subj) : list[idx].subjectColor || '#059669',
+          type,
+          title,
+          memo,
+          dueDate,
+          priority,
+          status,
+          updatedAt: Date.now(),
+        };
+      }
+      Storage.saveAssignments(list);
+      showToast('과제가 수정되었습니다.', 'success');
+    } else {
+      const newItem = {
+        id: generateId('assign'),
+        subjectId,
+        subjectName: subj ? formatSubjectDisplay(subj) : '기타 과목',
+        subjectColor: subj ? getSubjectBgHex(subj) : '#059669',
+        type,
+        title,
+        memo,
+        dueDate,
+        priority,
+        status,
+        subtasks: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      list.unshift(newItem);
+      Storage.saveAssignments(list);
+      showToast('새 과제가 등록되었습니다.', 'success');
+    }
+
+    closeModal('assignment-modal');
+    updateAssignmentNavBadge();
+    renderAssignmentsWorkspace();
+  }
+
+  async function handleGenerateAssignmentSubtasks(assignId) {
+    if (assignState.busySubtaskId) return;
+    const apiKey = ensureApiKeyOrPrompt();
+    if (!apiKey) return;
+
+    const list = Storage.getAssignments().slice();
+    const target = list.find((a) => a.id === assignId);
+    if (!target) return;
+
+    assignState.busySubtaskId = assignId;
+    renderAssignmentsWorkspace();
+
+    try {
+      const steps = await Gemini.generateAssignmentSubtasks({
+        apiKey,
+        model: Storage.getModel(),
+        subjectName: target.subjectName,
+        assignmentTitle: target.title,
+        assignmentType: target.type,
+        dueDate: target.dueDate,
+        memo: target.memo,
+        isGeneral: isGeneralTrack(),
+      });
+      target.subtasks = steps;
+      if (target.status === 'todo') target.status = 'in_progress';
+      target.updatedAt = Date.now();
+      Storage.saveAssignments(list);
+      showToast(`AI 단계별 실행 계획 ${steps.length}단계가 생성되었습니다.`, 'success');
+    } catch (err) {
+      showToast(err.message || '단계별 계획 생성 중 오류가 발생했습니다.', 'error');
+    } finally {
+      assignState.busySubtaskId = null;
+      updateAssignmentNavBadge();
+      renderAssignmentsWorkspace();
+    }
+  }
+
+  async function continueAssignmentInTutor(assignId) {
+    const list = Storage.getAssignments();
+    const target = list.find((a) => a.id === assignId);
+    if (!target) return;
+
+    if (target.subjectId && state.subjects.some((s) => s.id === target.subjectId)) {
+      state.activeSubjectId = target.subjectId;
+    }
+
+    if (global.StudyApp && global.StudyApp.IAEA) {
+      global.StudyApp.IAEA.setMode('study');
+    }
+
+    const subj = getActiveSubject();
+    const subjLabel = target.subjectName || (subj ? formatSubjectDisplay(subj) : '과목');
+    const subtasks = Array.isArray(target.subtasks) ? target.subtasks : [];
+    const assignmentContext = {
+      id: target.id,
+      title: target.title,
+      subjectName: subjLabel,
+      type: target.type || '기타',
+      dueDate: target.dueDate || '',
+      memo: target.memo || '',
+      subtasks: subtasks.map((st) => ({ text: st.text, done: Boolean(st.done) })),
+    };
+
+    const subjNotes = subj ? getSubjectNotes(subj.id) : [];
+    let targetNote = null;
+    if (subjNotes.length > 0) {
+      state.activeNoteId = subjNotes[0].id;
+      targetNote = subjNotes[0];
+      targetNote.assignmentContext = assignmentContext;
+      await Storage.saveNote(targetNote);
+    } else if (subj) {
+      const newNote = {
+        id: generateId('note'),
+        subject: subj.id,
+        title: target.title,
+        unitTag: target.type || '',
+        noteType: 'ia',
+        content: target.memo ? `### 과제 메모\n${target.memo}` : '',
+        attachments: [],
+        summary: null,
+        quiz: null,
+        chatHistory: [],
+        assignmentContext,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      state.notes.unshift(newNote);
+      state.activeNoteId = newNote.id;
+      await Storage.saveNote(newNote);
+    }
+
+    state.activeAiTab = 'chat';
+    renderSubjectTabs();
+    renderSidebar();
+    renderWorkspace();
+    setMobilePane('ai');
+
+    const subtaskLines =
+      subtasks.length > 0
+        ? `단계별 계획:\n${subtasks.map((s, i) => `  ${i + 1}. [${s.done ? '완료' : '미완료'}] ${s.text}`).join('\n')}`
+        : '';
+
+    const draftPrompt = [
+      `[${subjLabel} · ${target.type}] "${target.title}" 과제를 이어서 작성하려고 해.`,
+      target.dueDate ? `마감일: ${target.dueDate}` : '',
+      target.memo ? `세부 조건/메모: ${target.memo}` : '',
+      subtaskLines,
+      '이 과제의 핵심 구조(초안 개요)와 감점 방지 포인트를 먼저 잡아줘.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const applyPromptToChatInput = () => {
+      const chatInput = $('chat-input');
+      if (!chatInput) return;
+      chatInput.value = draftPrompt;
+      chatInput.dispatchEvent(new Event('input', { bubbles: true }));
+      autoResizeChatInput(chatInput);
+      chatInput.focus();
+      const len = chatInput.value.length;
+      try {
+        chatInput.setSelectionRange(len, len);
+      } catch (_) {}
+      chatInput.scrollTop = chatInput.scrollHeight;
+      if (window.innerWidth <= 768) {
+        chatInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    };
+
+    requestAnimationFrame(() => {
+      applyPromptToChatInput();
+      setTimeout(applyPromptToChatInput, 60);
+    });
+
+    showToast('과제 문맥과 함께 AI 튜터 입력창에 세팅되었습니다. 전송을 눌러 시작하세요!', 'success');
+  }
+
+  function renderAssignmentsWorkspace() {
+    const summaryEl = $('assignments-summary-bar');
+    const listEl = $('assignments-list-scroll');
+    const subjFilterEl = $('assign-filter-subject');
+    if (!summaryEl || !listEl) return;
+
+    const gen = isGeneralTrack();
+    const titleEl = $('assignments-ws-title');
+    if (titleEl) {
+      titleEl.textContent = gen ? '📋 과제 관리 (수행평가 · 마감 트래커)' : '📋 과제 관리 (Assignment & Deadline Tracker)';
+    }
+
+    if (subjFilterEl) {
+      const prevVal = assignState.subjectFilter;
+      const activeSubj = getActiveSubject();
+      const opts = [
+        '<option value="all">전체 과목</option>',
+        activeSubj ? `<option value="current">현재 과목 (${Markdown.escapeHtml(activeSubj.name)})</option>` : '',
+        ...state.subjects.map(
+          (s) => `<option value="${Markdown.escapeHtml(s.id)}">${Markdown.escapeHtml(formatSubjectDisplay(s))}</option>`
+        ),
+      ];
+      subjFilterEl.innerHTML = opts.filter(Boolean).join('');
+      if (Array.from(subjFilterEl.options).some((o) => o.value === prevVal)) {
+        subjFilterEl.value = prevVal;
+      } else {
+        assignState.subjectFilter = 'all';
+        subjFilterEl.value = 'all';
+      }
+    }
+
+    document.querySelectorAll('#assignments-filter-pills [data-assign-filter]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.assignFilter === assignState.filterMode);
+    });
+
+    const allItems = Storage.getAssignments();
+    const totalCount = allItems.length;
+    const doneCount = allItems.filter((a) => a.status === 'done').length;
+    const activeCount = totalCount - doneCount;
+    const urgentCount = allItems.filter((a) => {
+      if (a.status === 'done') return false;
+      return computeDDayInfo(a.dueDate, false).isUrgent;
+    }).length;
+    const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+
+    summaryEl.innerHTML = `
+      <div class="assign-kpi-grid">
+        <div class="assign-kpi-box">
+          <span class="assign-kpi-label">전체 과제</span>
+          <strong class="assign-kpi-value">${totalCount}</strong>
+        </div>
+        <div class="assign-kpi-box">
+          <span class="assign-kpi-label">진행 중</span>
+          <strong class="assign-kpi-value">${activeCount}</strong>
+        </div>
+        <div class="assign-kpi-box urgent">
+          <span class="assign-kpi-label">오늘·임박 마감 (D-3 이내)</span>
+          <strong class="assign-kpi-value">${urgentCount}</strong>
+        </div>
+        <div class="assign-kpi-box done">
+          <span class="assign-kpi-label">완료율</span>
+          <strong class="assign-kpi-value">${pct}%</strong>
+        </div>
+      </div>
+      <div class="assign-progress-wrap">
+        <div class="storage-progress-track">
+          <div class="quota-bar-fill ok" style="width: ${pct}%;"></div>
+        </div>
+      </div>
+    `;
+
+    const q = assignState.searchQuery.trim().toLowerCase();
+    let filtered = allItems.filter((item) => {
+      if (assignState.filterMode === 'active' && item.status === 'done') return false;
+      if (assignState.filterMode === 'done' && item.status !== 'done') return false;
+
+      if (assignState.subjectFilter === 'current') {
+        if (state.activeSubjectId && item.subjectId !== state.activeSubjectId) return false;
+      } else if (assignState.subjectFilter !== 'all') {
+        if (item.subjectId !== assignState.subjectFilter) return false;
+      }
+
+      if (q) {
+        const hay = `${item.title} ${item.memo || ''} ${item.subjectName || ''} ${item.type || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filtered = filtered
+      .map((item) => ({ item, dday: computeDDayInfo(item.dueDate, item.status === 'done') }))
+      .sort((a, b) => {
+        const aDone = a.item.status === 'done' ? 1 : 0;
+        const bDone = b.item.status === 'done' ? 1 : 0;
+        if (aDone !== bDone) return aDone - bDone;
+        if (a.dday.isUrgent !== b.dday.isUrgent) return a.dday.isUrgent ? -1 : 1;
+        if (a.dday.diffDays !== b.dday.diffDays) return a.dday.diffDays - b.dday.diffDays;
+        const priRank = { high: 0, medium: 1, low: 2 };
+        return (priRank[a.item.priority] ?? 1) - (priRank[b.item.priority] ?? 1);
+      });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <div class="assign-empty-state">
+          <div style="font-size: 30px; margin-bottom: 8px;">📋</div>
+          <h3>${totalCount === 0 ? '등록된 과제가 아직 없습니다' : '조건에 맞는 과제가 없습니다'}</h3>
+          <p>${totalCount === 0 ? '상단 [+ 새 과제 추가] 버튼으로 마감일과 과제를 등록하고 AI 단계별 계획을 받아보세요.' : '다른 필터를 선택하거나 검색어를 지워보세요.'}</p>
+          ${totalCount === 0 ? '<button id="btn-empty-add-assignment" class="btn btn-primary" type="button">+ 첫 과제 추가하기</button>' : ''}
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = `
+      <div class="assign-cards-list">
+        ${filtered
+          .map(({ item, dday }) => {
+            const subj = state.subjects.find((s) => s.id === item.subjectId);
+            const subjLabel = subj ? formatSubjectDisplay(subj) : item.subjectName || '기타 과목';
+            const subjColor = subj ? getSubjectBgHex(subj) : item.subjectColor || '#059669';
+            const isDone = item.status === 'done';
+            const subtasks = Array.isArray(item.subtasks) ? item.subtasks : [];
+            const subDone = subtasks.filter((st) => st.done).length;
+            const subPct = subtasks.length > 0 ? Math.round((subDone / subtasks.length) * 100) : 0;
+            const isBusy = assignState.busySubtaskId === item.id;
+
+            const statusOptions = Object.keys(ASSIGN_STATUS_LABELS)
+              .map(
+                (k) =>
+                  `<option value="${k}" ${item.status === k ? 'selected' : ''}>${ASSIGN_STATUS_LABELS[k]}</option>`
+              )
+              .join('');
+
+            return `
+              <article class="assign-card ${isDone ? 'is-done' : ''} ${dday.isUrgent ? 'is-urgent' : ''} ${dday.isOverdue ? 'is-overdue' : ''}" data-assign-id="${Markdown.escapeHtml(item.id)}">
+                <div class="assign-card-top">
+                  <div class="assign-card-title-wrap">
+                    <input
+                      type="checkbox"
+                      class="assign-complete-chk"
+                      data-assign-toggle-done="${Markdown.escapeHtml(item.id)}"
+                      ${isDone ? 'checked' : ''}
+                      aria-label="${Markdown.escapeHtml(item.title)} 완료 표시"
+                    />
+                    <div class="assign-card-head-text">
+                      <div class="assign-badges-row">
+                        <span class="assign-dday-badge ${dday.badgeClass}">${Markdown.escapeHtml(dday.label)}</span>
+                        <span class="assign-subject-pill">
+                          <span class="subject-dot" style="background: ${Markdown.escapeHtml(subjColor)}; width: 8px; height: 8px;"></span>
+                          ${Markdown.escapeHtml(subjLabel)}
+                        </span>
+                        <span class="assign-type-pill">${Markdown.escapeHtml(item.type || '기타')}</span>
+                        <span class="assign-priority-pill ${item.priority || 'medium'}">우선순위: ${ASSIGN_PRIORITY_LABELS[item.priority] || '보통'}</span>
+                      </div>
+                      <h3 class="assign-card-title">${Markdown.escapeHtml(item.title)}</h3>
+                      <div class="assign-card-due">마감일: ${Markdown.escapeHtml(item.dueDate || '미정')}</div>
+                    </div>
+                  </div>
+
+                  <div class="assign-card-controls">
+                    <select class="form-select assign-status-select" data-assign-status="${Markdown.escapeHtml(item.id)}" aria-label="진행 단계 변경">
+                      ${statusOptions}
+                    </select>
+                    <button type="button" class="btn btn-secondary btn-sm" data-assign-edit="${Markdown.escapeHtml(item.id)}" title="과제 수정">수정</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-assign-delete="${Markdown.escapeHtml(item.id)}" title="과제 삭제">삭제</button>
+                  </div>
+                </div>
+
+                ${item.memo ? `<div class="assign-card-memo">${Markdown.escapeHtml(item.memo)}</div>` : ''}
+
+                ${
+                  subtasks.length > 0
+                    ? `
+                  <div class="assign-subtasks-box">
+                    <div class="assign-subtasks-head">
+                      <span>📌 세부 실행 체크리스트 (${subDone}/${subtasks.length} 완료 · ${subPct}%)</span>
+                    </div>
+                    <div class="storage-progress-track" style="height: 5px; margin-bottom: 8px;">
+                      <div class="quota-bar-fill ok" style="width: ${subPct}%;"></div>
+                    </div>
+                    <div class="assign-subtasks-list">
+                      ${subtasks
+                        .map(
+                          (st, sIdx) => `
+                        <label class="assign-subtask-item ${st.done ? 'checked' : ''}">
+                          <input type="checkbox" data-assign-subtask="${Markdown.escapeHtml(item.id)}" data-subtask-idx="${sIdx}" ${st.done ? 'checked' : ''} />
+                          <span>${Markdown.escapeHtml(st.text)}</span>
+                        </label>
+                      `
+                        )
+                        .join('')}
+                    </div>
+                  </div>
+                `
+                    : ''
+                }
+
+                <div class="assign-card-footer">
+                  <button type="button" class="btn btn-secondary btn-sm" data-assign-gen-subtasks="${Markdown.escapeHtml(item.id)}" ${isBusy ? 'disabled' : ''}>
+                    ${isBusy ? '✨ AI 단계별 계획 생성 중...' : subtasks.length > 0 ? '✨ AI 단계별 계획 다시 생성' : '✨ AI 단계별 계획 생성'}
+                  </button>
+                  <button type="button" class="btn btn-primary btn-sm" data-assign-open-tutor="${Markdown.escapeHtml(item.id)}">
+                    🤖 AI 튜터에서 이어서 작성
+                  </button>
+                </div>
+              </article>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+  }
+
+  function bindAssignmentEvents() {
+    const btnOpenNewAssign = $('btn-open-new-assignment');
+    if (btnOpenNewAssign) {
+      btnOpenNewAssign.addEventListener('click', () => openAssignmentModal(null));
+    }
+    const assignForm = $('assignment-form');
+    if (assignForm) {
+      assignForm.addEventListener('submit', handleAssignmentFormSubmit);
+    }
+    const assignFilterPills = $('assignments-filter-pills');
+    if (assignFilterPills) {
+      assignFilterPills.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-assign-filter]');
+        if (!btn) return;
+        assignState.filterMode = btn.dataset.assignFilter || 'all';
+        renderAssignmentsWorkspace();
+      });
+    }
+    const assignSubjFilter = $('assign-filter-subject');
+    if (assignSubjFilter) {
+      assignSubjFilter.addEventListener('change', () => {
+        assignState.subjectFilter = assignSubjFilter.value || 'all';
+        renderAssignmentsWorkspace();
+      });
+    }
+    const assignSearchEl = $('assign-search-input');
+    if (assignSearchEl) {
+      assignSearchEl.addEventListener('input', () => {
+        assignState.searchQuery = assignSearchEl.value;
+        renderAssignmentsWorkspace();
+      });
+    }
+    const assignListScroll = $('assignments-list-scroll');
+    if (assignListScroll) {
+      assignListScroll.addEventListener('click', (e) => {
+        if (e.target.closest('#btn-empty-add-assignment')) {
+          openAssignmentModal(null);
+          return;
+        }
+        const editBtn = e.target.closest('[data-assign-edit]');
+        if (editBtn) {
+          openAssignmentModal(editBtn.dataset.assignEdit);
+          return;
+        }
+        const delBtn = e.target.closest('[data-assign-delete]');
+        if (delBtn) {
+          const aid = delBtn.dataset.assignDelete;
+          const list = Storage.getAssignments();
+          const target = list.find((a) => a.id === aid);
+          if (!target) return;
+          openConfirmModal('과제 삭제 확인', `"${target.title}" 과제를 삭제할까요?`, () => {
+            const next = Storage.getAssignments().filter((a) => a.id !== aid);
+            Storage.saveAssignments(next);
+            updateAssignmentNavBadge();
+            renderAssignmentsWorkspace();
+            showToast('과제가 삭제되었습니다.');
+          });
+          return;
+        }
+        const subBtn = e.target.closest('[data-assign-gen-subtasks]');
+        if (subBtn) {
+          handleGenerateAssignmentSubtasks(subBtn.dataset.assignGenSubtasks);
+          return;
+        }
+        const tutorBtn = e.target.closest('[data-assign-open-tutor]');
+        if (tutorBtn) {
+          continueAssignmentInTutor(tutorBtn.dataset.assignOpenTutor);
+        }
+      });
+
+      assignListScroll.addEventListener('change', (e) => {
+        const doneChk = e.target.closest('[data-assign-toggle-done]');
+        if (doneChk) {
+          const aid = doneChk.dataset.assignToggleDone;
+          const list = Storage.getAssignments().slice();
+          const target = list.find((a) => a.id === aid);
+          if (!target) return;
+          target.status = doneChk.checked ? 'done' : 'in_progress';
+          target.updatedAt = Date.now();
+          Storage.saveAssignments(list);
+          updateAssignmentNavBadge();
+          renderAssignmentsWorkspace();
+          return;
+        }
+        const statusSel = e.target.closest('[data-assign-status]');
+        if (statusSel) {
+          const aid = statusSel.dataset.assignStatus;
+          const list = Storage.getAssignments().slice();
+          const target = list.find((a) => a.id === aid);
+          if (!target) return;
+          target.status = statusSel.value;
+          target.updatedAt = Date.now();
+          Storage.saveAssignments(list);
+          updateAssignmentNavBadge();
+          renderAssignmentsWorkspace();
+          return;
+        }
+        const subChk = e.target.closest('[data-assign-subtask]');
+        if (subChk) {
+          const aid = subChk.dataset.assignSubtask;
+          const sIdx = Number(subChk.dataset.subtaskIdx);
+          const list = Storage.getAssignments().slice();
+          const target = list.find((a) => a.id === aid);
+          if (!target || !Array.isArray(target.subtasks) || !target.subtasks[sIdx]) return;
+          target.subtasks[sIdx].done = subChk.checked;
+          if (target.subtasks.every((s) => s.done)) {
+            target.status = 'review';
+          }
+          target.updatedAt = Date.now();
+          Storage.saveAssignments(list);
+          updateAssignmentNavBadge();
+          renderAssignmentsWorkspace();
+        }
+      });
+    }
+  }
+
+  // =========================================================================
+  // Handwriting & Formula Canvas Pad + AI Coaching Diagnostic
+  // =========================================================================
+  const hwState = {
+    open: false,
+    color: 'auto', // 'auto' | '#2563eb' | '#dc2626' | '#eab308'
+    highlight: false,
+    width: 4,
+    eraser: false,
+    spenMode: 'hold', // 'hold' (누르는 동안 지우개) | 'toggle' (한 번 눌러 전환)
+    spenHoldErasing: false,
+    spenPrevBarrelDown: false,
+    spenOnly: false, // Palm Rejection: ignore touch when true
+    grid: 'grid', // 'blank' | 'grid' | 'lined'
+    drawing: false,
+    hasInk: false,
+    undoStack: [],
+    lastX: 0,
+    lastY: 0,
+    coachingBusy: false,
+    loadedNoteId: null,
+  };
+
+  function isStylusBarrelButtonPressed(e) {
+    if (!e || e.pointerType !== 'pen') return false;
+    const btns = Number(e.buttons || 0);
+    if (e.type === 'pointerup' || e.type === 'pointercancel') {
+      return btns === 2 || btns === 32 || (btns & 2) !== 0 || (btns & 32) !== 0;
+    }
+    return (
+      btns === 2 ||
+      btns === 32 ||
+      (btns & 2) !== 0 ||
+      (btns & 32) !== 0 ||
+      (e.type === 'pointerdown' && (e.button === 2 || e.button === 5))
+    );
+  }
+
+  function isEffectiveEraser() {
+    return Boolean(hwState.eraser || hwState.spenHoldErasing);
+  }
+
+  function updateHwEraserUI() {
+    const eraserBtn = $('btn-hw-eraser');
+    const stage = $('hw-canvas-stage');
+    const statusEl = $('hw-save-status');
+    const active = isEffectiveEraser();
+    if (eraserBtn) {
+      eraserBtn.classList.toggle('active', active);
+      eraserBtn.classList.toggle('spen-eraser-active', Boolean(hwState.spenHoldErasing));
+      eraserBtn.textContent = hwState.spenHoldErasing ? '지우개 (S펜)' : '지우개';
+    }
+    if (stage) {
+      stage.classList.toggle('eraser-mode', active);
+    }
+    if (statusEl && hwState.spenHoldErasing) {
+      statusEl.textContent = '✨ S펜 측면 버튼 지우개 활성 중 (떼면 펜으로 자동 복귀)';
+    }
+    if (!active) {
+      const ring = $('hw-eraser-cursor');
+      if (ring) ring.classList.add('hidden');
+    }
+  }
+
+  function ensureEraserCursorEl() {
+    let ring = $('hw-eraser-cursor');
+    if (!ring) {
+      const stage = $('hw-canvas-stage');
+      if (!stage) return null;
+      ring = document.createElement('div');
+      ring.id = 'hw-eraser-cursor';
+      ring.className = 'hw-eraser-cursor hidden';
+      ring.setAttribute('aria-hidden', 'true');
+      stage.appendChild(ring);
+    }
+    return ring;
+  }
+
+  function updateEraserHoverRing(pos) {
+    const ring = ensureEraserCursorEl();
+    if (!ring) return;
+    if (!isEffectiveEraser() || !pos) {
+      ring.classList.add('hidden');
+      return;
+    }
+    const size = Math.max(14, Math.round(hwState.width * 3.5));
+    ring.style.width = `${size}px`;
+    ring.style.height = `${size}px`;
+    ring.style.left = `${pos.x}px`;
+    ring.style.top = `${pos.y}px`;
+    ring.classList.remove('hidden');
+  }
+
+  function getResolvedHwStrokeColor() {
+    if (hwState.color !== 'auto') return hwState.color;
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? '#f8fafc' : '#0f172a';
+  }
+
+  function resizeHandwritingCanvas(preserveInk) {
+    const canvas = $('handwriting-canvas');
+    const stage = $('hw-canvas-stage');
+    if (!canvas || !stage) return;
+    const rect = stage.getBoundingClientRect();
+    const cssW = Math.max(280, Math.floor(rect.width || stage.clientWidth || 560));
+    const cssH = Math.max(260, Math.floor(rect.height || 320));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    let snapshot = null;
+    if (preserveInk && canvas.width > 0 && canvas.height > 0 && hwState.hasInk) {
+      snapshot = canvas.toDataURL('image/png');
+    }
+
+    canvas.width = Math.floor(cssW * dpr);
+    canvas.height = Math.floor(cssH * dpr);
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (snapshot) {
+        const img = new Image();
+        img.onload = () => {
+          ctx.drawImage(img, 0, 0, cssW, cssH);
+        };
+        img.src = snapshot;
+      }
+    }
+  }
+
+  function drawDataUrlOnCanvas(dataUrl) {
+    const canvas = $('handwriting-canvas');
+    if (!canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssW = canvas.width / dpr;
+    const cssH = canvas.height / dpr;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, cssW, cssH);
+    if (!dataUrl) {
+      hwState.hasInk = false;
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, cssW, cssH);
+      hwState.hasInk = true;
+    };
+    img.src = dataUrl;
+  }
+
+  function pushHwUndoSnapshot() {
+    const canvas = $('handwriting-canvas');
+    if (!canvas || canvas.width === 0 || canvas.height === 0) return;
+    hwState.undoStack.push({
+      dataUrl: hwState.hasInk ? canvas.toDataURL('image/png') : null,
+      hasInk: hwState.hasInk,
+    });
+    if (hwState.undoStack.length > 25) {
+      hwState.undoStack.shift();
+    }
+  }
+
+  function saveCurrentHandwriting() {
+    const note = getActiveNote();
+    const canvas = $('handwriting-canvas');
+    if (!note || !canvas) return;
+    if (!hwState.hasInk) {
+      Storage.deleteNoteCanvas(note.id);
+    } else {
+      Storage.saveNoteCanvas(note.id, {
+        dataUrl: canvas.toDataURL('image/png'),
+        grid: hwState.grid,
+      });
+    }
+    const statusEl = $('hw-save-status');
+    if (statusEl) statusEl.textContent = '손글씨 필기가 자동 저장되었습니다 ✓';
+  }
+
+  function applyHwGridClass() {
+    const stage = $('hw-canvas-stage');
+    if (!stage) return;
+    stage.classList.remove('grid-blank', 'grid-grid', 'grid-lined');
+    stage.classList.add(`grid-${hwState.grid}`);
+    document.querySelectorAll('[data-hw-grid]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.hwGrid === hwState.grid);
+    });
+  }
+
+  function loadHandwritingForNote(note) {
+    const wrap = $('handwriting-pad-wrap');
+    const toggleBtn = $('btn-toggle-handwriting');
+    if (!wrap) return;
+    hwState.undoStack = [];
+    hwState.loadedNoteId = note ? note.id : null;
+    const saved = note ? Storage.getNoteCanvas(note.id) : null;
+
+    if (saved && saved.grid) {
+      hwState.grid = saved.grid;
+    }
+    applyHwGridClass();
+
+    const shouldShow = hwState.open || Boolean(saved && saved.dataUrl);
+    hwState.open = shouldShow;
+    wrap.classList.toggle('hidden', !shouldShow);
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('active', shouldShow);
+      toggleBtn.setAttribute('aria-pressed', String(shouldShow));
+    }
+
+    if (shouldShow) {
+      requestAnimationFrame(() => {
+        resizeHandwritingCanvas(false);
+        if (saved && saved.dataUrl) {
+          drawDataUrlOnCanvas(saved.dataUrl);
+        } else {
+          hwState.hasInk = false;
+        }
+      });
+    } else {
+      hwState.hasInk = Boolean(saved && saved.dataUrl);
+    }
+  }
+
+  function toggleHandwritingPad(forceOpen) {
+    const next = typeof forceOpen === 'boolean' ? forceOpen : !hwState.open;
+    hwState.open = next;
+    const wrap = $('handwriting-pad-wrap');
+    const toggleBtn = $('btn-toggle-handwriting');
+    if (wrap) wrap.classList.toggle('hidden', !next);
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('active', next);
+      toggleBtn.setAttribute('aria-pressed', String(next));
+    }
+    if (next) {
+      requestAnimationFrame(() => {
+        resizeHandwritingCanvas(false);
+        const note = getActiveNote();
+        const saved = note ? Storage.getNoteCanvas(note.id) : null;
+        if (saved && saved.dataUrl) {
+          drawDataUrlOnCanvas(saved.dataUrl);
+        }
+      });
+    }
+  }
+
+  function exportHighContrastCanvasDataUrl() {
+    const note = getActiveNote();
+    const canvas = $('handwriting-canvas');
+    if (!hwState.hasInk || !canvas || canvas.width === 0 || canvas.height === 0) {
+      const saved = note ? Storage.getNoteCanvas(note.id) : null;
+      return saved && saved.dataUrl ? saved.dataUrl : null;
+    }
+
+    const w = canvas.width;
+    const h = canvas.height;
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext('2d');
+    if (!octx) return canvas.toDataURL('image/png');
+
+    // Fill pure white background for optimal OCR contrast
+    octx.fillStyle = '#ffffff';
+    octx.fillRect(0, 0, w, h);
+
+    // Draw original strokes onto temporary transparent canvas to remap bright dark-mode strokes to #111827
+    const tmp = document.createElement('canvas');
+    tmp.width = w;
+    tmp.height = h;
+    const tctx = tmp.getContext('2d');
+    if (tctx) {
+      tctx.drawImage(canvas, 0, 0);
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (isDark) {
+        const imgData = tctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] > 20 && d[i] > 195 && d[i + 1] > 195 && d[i + 2] > 195) {
+            d[i] = 17;
+            d[i + 1] = 24;
+            d[i + 2] = 39;
+          }
+        }
+        tctx.putImageData(imgData, 0, 0);
+      }
+      octx.drawImage(tmp, 0, 0);
+    }
+    return off.toDataURL('image/png');
+  }
+
+  function renderCoachingCard(note) {
+    const card = $('handwriting-coaching-card');
+    const body = $('handwriting-coaching-body');
+    const meta = $('hw-coach-meta');
+    if (!card || !body) return;
+
+    if (!note || !note.coachingResult || !note.coachingResult.content) {
+      card.classList.add('hidden');
+      body.innerHTML = '';
+      return;
+    }
+
+    card.classList.remove('hidden');
+    if (meta) {
+      meta.textContent = formatTimeAgo(note.coachingResult.updatedAt || Date.now());
+    }
+    body.innerHTML = Markdown.render(note.coachingResult.content);
+  }
+
+  async function handleAnalyzeHandwritingCoaching() {
+    const note = getActiveNote();
+    const subject = getActiveSubject();
+    if (!note || !subject || hwState.coachingBusy) return;
+
+    const canvasBase64 = exportHighContrastCanvasDataUrl();
+    const noteText = String(note.content || '').trim();
+    if (!canvasBase64 && !noteText) {
+      showToast('먼저 손글씨 캔버스에 풀이를 적거나 텍스트 노트에 문제를 입력해 주세요.', 'info');
+      if (!hwState.open) toggleHandwritingPad(true);
+      return;
+    }
+
+    const apiKey = ensureApiKeyOrPrompt();
+    if (!apiKey) return;
+
+    const topBtn = $('btn-analyze-handwriting');
+    const botBtn = $('btn-analyze-handwriting-bottom');
+    const setBusyUI = (busy) => {
+      hwState.coachingBusy = busy;
+      [topBtn, botBtn].forEach((b) => {
+        if (!b) return;
+        b.disabled = busy;
+        b.textContent = busy ? '🧠 필기·풀이 분석 중...' : '🧠 풀이 분석 & 막힌 부분 도움받기';
+      });
+    };
+
+    setBusyUI(true);
+    const card = $('handwriting-coaching-card');
+    const body = $('handwriting-coaching-body');
+    if (card && body) {
+      card.classList.remove('hidden');
+      body.innerHTML = `<div class="loading-card"><div class="spinner"></div><div><strong>AI가 손글씨 필기와 풀이 과정을 분석하고 있어요...</strong><p style="margin:4px 0 0;font-size:12.5px;color:var(--text-muted);">필기 인식 요약 → 막힌 지점 진단 → 다음 한 단계 힌트를 준비 중입니다.</p></div></div>`;
+    }
+
+    try {
+      const reply = await Gemini.analyzeHandwritingCoaching({
+        apiKey,
+        model: Storage.getModel(),
+        subject,
+        noteTitle: note.title,
+        noteContent: noteText,
+        canvasBase64,
+        isGeneral: isGeneralTrack(),
+      });
+
+      note.coachingResult = {
+        content: reply,
+        updatedAt: Date.now(),
+        hadCanvas: Boolean(canvasBase64),
+      };
+
+      // Sync to 1:1 AI Tutor chat history so the student can immediately ask follow-up questions
+      note.chatHistory = Array.isArray(note.chatHistory) ? note.chatHistory : [];
+      note.chatHistory.push({
+        id: generateId('msg'),
+        role: 'user',
+        text: `[✍️ 손글씨·풀이 막힘 진단 요청] ${note.title || formatSubjectDisplay(subject)}${canvasBase64 ? ' (손글씨 필기 이미지 포함)' : ''}`,
+        timestamp: Date.now(),
+      });
+      note.chatHistory.push({
+        id: generateId('msg'),
+        role: 'model',
+        text: reply,
+        timestamp: Date.now() + 1,
+      });
+
+      await persistNote(note, true);
+      renderCoachingCard(note);
+      renderAiPanel();
+      showToast('AI 풀이 진단 & 단계별 힌트가 생성되었습니다. 1:1 튜터에서도 이어서 질문할 수 있어요!', 'success');
+    } catch (err) {
+      console.error(err);
+      renderCoachingCard(note);
+      showToast(err.message || '풀이 분석 중 오류가 발생했습니다.', 'error');
+    } finally {
+      setBusyUI(false);
+    }
+  }
+
+  function bindHandwritingEvents() {
+    const toggleBtn = $('btn-toggle-handwriting');
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', () => toggleHandwritingPad());
+    }
+
+    const analyzeTop = $('btn-analyze-handwriting');
+    const analyzeBot = $('btn-analyze-handwriting-bottom');
+    if (analyzeTop) analyzeTop.addEventListener('click', handleAnalyzeHandwritingCoaching);
+    if (analyzeBot) analyzeBot.addEventListener('click', handleAnalyzeHandwritingCoaching);
+
+    const openTutorBtn = $('btn-hw-open-tutor');
+    if (openTutorBtn) {
+      openTutorBtn.addEventListener('click', () => {
+        state.activeAiTab = 'chat';
+        renderAiPanel();
+        setMobilePane('ai');
+        setTimeout(() => {
+          const chatInput = $('chat-input');
+          if (chatInput) chatInput.focus();
+        }, 60);
+      });
+    }
+
+    const closeCoachBtn = $('btn-hw-close-coach');
+    if (closeCoachBtn) {
+      closeCoachBtn.addEventListener('click', () => {
+        const card = $('handwriting-coaching-card');
+        if (card) card.classList.add('hidden');
+      });
+    }
+
+    document.querySelectorAll('[data-hw-color]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        hwState.eraser = false;
+        hwState.color = btn.dataset.hwColor || 'auto';
+        hwState.highlight = btn.dataset.hwHighlight === 'true';
+        document.querySelectorAll('[data-hw-color]').forEach((b) => b.classList.toggle('active', b === btn));
+        $('btn-hw-eraser')?.classList.remove('active');
+      });
+    });
+
+    document.querySelectorAll('[data-hw-width]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        hwState.width = Number(btn.dataset.hwWidth) || 4;
+        document.querySelectorAll('[data-hw-width]').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    const eraserBtn = $('btn-hw-eraser');
+    if (eraserBtn) {
+      eraserBtn.addEventListener('click', () => {
+        hwState.eraser = !hwState.eraser;
+        hwState.spenHoldErasing = false;
+        updateHwEraserUI();
+      });
+    }
+
+    const spenModeSelect = $('select-hw-spen-mode');
+    if (spenModeSelect) {
+      spenModeSelect.addEventListener('change', () => {
+        hwState.spenMode = spenModeSelect.value === 'toggle' ? 'toggle' : 'hold';
+        hwState.spenHoldErasing = false;
+        hwState.spenPrevBarrelDown = false;
+        updateHwEraserUI();
+        showToast(
+          hwState.spenMode === 'toggle'
+            ? 'S펜 버튼: 공중에서 한 번 누르면 펜 ↔ 지우개가 전환됩니다.'
+            : 'S펜 버튼: 누르는 동안만 임시 지우개로 동작합니다.'
+        );
+      });
+    }
+
+    const spenOnlyBtn = $('btn-hw-spen-only');
+    if (spenOnlyBtn) {
+      spenOnlyBtn.addEventListener('click', () => {
+        hwState.spenOnly = !hwState.spenOnly;
+        spenOnlyBtn.classList.toggle('active', hwState.spenOnly);
+        spenOnlyBtn.setAttribute('aria-pressed', String(hwState.spenOnly));
+        showToast(
+          hwState.spenOnly
+            ? '✋ 손가락 터치 차단(S펜 전용)이 켜졌습니다.'
+            : '손가락 터치 + S펜 모두 입력 가능 모드로 전환되었습니다.'
+        );
+      });
+    }
+
+    const undoBtn = $('btn-hw-undo');
+    if (undoBtn) {
+      undoBtn.addEventListener('click', () => {
+        if (hwState.undoStack.length === 0) return;
+        const prev = hwState.undoStack.pop();
+        drawDataUrlOnCanvas(prev.dataUrl);
+        hwState.hasInk = Boolean(prev.hasInk);
+        setTimeout(saveCurrentHandwriting, 40);
+      });
+    }
+
+    const clearBtn = $('btn-hw-clear');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        const canvas = $('handwriting-canvas');
+        if (!canvas) return;
+        pushHwUndoSnapshot();
+        const ctx = canvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        hwState.hasInk = false;
+        saveCurrentHandwriting();
+      });
+    }
+
+    document.querySelectorAll('[data-hw-grid]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        hwState.grid = btn.dataset.hwGrid || 'grid';
+        applyHwGridClass();
+        saveCurrentHandwriting();
+      });
+    });
+
+    const canvas = $('handwriting-canvas');
+    const stage = $('hw-canvas-stage');
+    if (stage) {
+      stage.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    if (canvas) {
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      const getPos = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        };
+      };
+
+      const finishStroke = (e) => {
+        if (hwState.drawing) {
+          hwState.drawing = false;
+          saveCurrentHandwriting();
+        }
+        if (hwState.spenMode === 'hold' && (!e || !isStylusBarrelButtonPressed(e))) {
+          if (hwState.spenHoldErasing) {
+            hwState.spenHoldErasing = false;
+            updateHwEraserUI();
+          }
+        }
+      };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        // Palm Rejection: ignore finger/palm touch when S-Pen-only mode is active
+        if (hwState.spenOnly && e.pointerType === 'touch') return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+        const isPen = e.pointerType === 'pen';
+        const barrelPressed = isStylusBarrelButtonPressed(e);
+
+        if (isPen) {
+          if (hwState.spenMode === 'toggle' && barrelPressed) {
+            // Hover or press click with barrel button toggles Pen <-> Eraser
+            if (e.pressure === 0) {
+              e.preventDefault();
+              hwState.eraser = !hwState.eraser;
+              updateHwEraserUI();
+              updateEraserHoverRing(getPos(e));
+              return;
+            }
+          } else if (hwState.spenMode === 'hold') {
+            hwState.spenHoldErasing = barrelPressed;
+            updateHwEraserUI();
+          }
+        }
+
+        // Strict contact verification: do not start drawing if stylus is hovering with 0 pressure and 0 buttons
+        if (isPen && e.pressure === 0 && Number(e.buttons || 0) === 0) {
+          return;
+        }
+
+        e.preventDefault();
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
+        pushHwUndoSnapshot();
+        hwState.drawing = true;
+        const pos = getPos(e);
+        hwState.lastX = pos.x;
+        hwState.lastY = pos.y;
+        updateEraserHoverRing(pos);
+
+        const erasing = isEffectiveEraser();
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.save();
+          ctx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over';
+          ctx.globalAlpha = erasing ? 1 : hwState.highlight ? 0.35 : 1;
+          ctx.fillStyle = getResolvedHwStrokeColor();
+          const r = (erasing ? hwState.width * 3.5 : hwState.highlight ? hwState.width * 3 : hwState.width) / 2;
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          hwState.hasInk = true;
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (hwState.spenOnly && e.pointerType === 'touch') return;
+        const pos = getPos(e);
+        const isPen = e.pointerType === 'pen';
+        const barrelNow = isStylusBarrelButtonPressed(e);
+
+        if (!hwState.drawing) {
+          // Hover state (stylus hovering above screen or mouse moving)
+          if (isPen) {
+            if (hwState.spenMode === 'toggle') {
+              if (barrelNow && !hwState.spenPrevBarrelDown && e.pressure === 0) {
+                hwState.eraser = !hwState.eraser;
+                updateHwEraserUI();
+              }
+              hwState.spenPrevBarrelDown = barrelNow;
+            } else {
+              if (hwState.spenHoldErasing !== barrelNow) {
+                hwState.spenHoldErasing = barrelNow;
+                updateHwEraserUI();
+              }
+            }
+          }
+          updateEraserHoverRing(pos);
+          return;
+        }
+
+        // Strict contact guard: never draw/erase when hovering with 0 pressure & 0 buttons
+        const hasContact = isPen ? e.pressure > 0 || Number(e.buttons || 0) > 0 : Number(e.buttons || 0) > 0;
+        if (!hasContact) {
+          finishStroke(e);
+          updateEraserHoverRing(pos);
+          return;
+        }
+
+        if (isPen && hwState.spenMode === 'hold' && hwState.spenHoldErasing !== barrelNow) {
+          hwState.spenHoldErasing = barrelNow;
+          updateHwEraserUI();
+        }
+
+        e.preventDefault();
+        updateEraserHoverRing(pos);
+        const erasing = isEffectiveEraser();
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.save();
+          ctx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over';
+          ctx.globalAlpha = erasing ? 1 : hwState.highlight ? 0.35 : 1;
+          ctx.strokeStyle = getResolvedHwStrokeColor();
+          const pressureFactor = isPen && e.pressure > 0 ? 0.65 + e.pressure * 0.7 : 1;
+          ctx.lineWidth = (erasing ? hwState.width * 3.5 : hwState.highlight ? hwState.width * 3 : hwState.width) * pressureFactor;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(hwState.lastX, hwState.lastY);
+          ctx.lineTo(pos.x, pos.y);
+          ctx.stroke();
+          ctx.restore();
+          hwState.hasInk = true;
+        }
+        hwState.lastX = pos.x;
+        hwState.lastY = pos.y;
+      });
+
+      canvas.addEventListener('pointerup', finishStroke);
+      canvas.addEventListener('pointercancel', finishStroke);
+      canvas.addEventListener('pointerleave', () => {
+        hwState.spenPrevBarrelDown = false;
+        const ring = $('hw-eraser-cursor');
+        if (ring) ring.classList.add('hidden');
+      });
+    }
+  }
+
   function bindEvents() {
+    bindAssignmentEvents();
+    bindHandwritingEvents();
     // Unified Subject Settings Dropdown (Switch · Edit · Delete · Add)
     const btnSubjectSwitcher = $('btn-subject-switcher');
     const subjectSwitcherMenu = $('subject-switcher-menu');
@@ -5374,6 +6795,10 @@
     });
 
     aiPanel.addEventListener('input', (e) => {
+      if (e.target && e.target.id === 'chat-input') {
+        autoResizeChatInput(e.target);
+        return;
+      }
       const shortInput = e.target.closest('[data-quiz-short]');
       if (shortInput) {
         const note = getActiveNote();
@@ -5874,16 +7299,25 @@
     document.addEventListener('click', (e) => {
       if (e.target.closest('[data-workspace-mode], [data-iaea-tab], [data-gen-tool], [data-ai-tab]')) {
         resetMobileTransientUI(true);
+        restoreViewportAfterModal(true);
       }
     });
 
     // Update stable --vh token on orientation / width changes (avoids mobile address-bar jitter)
     let lastVhWidth = window.innerWidth;
     const syncViewportVh = () => {
-      document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
+      const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      document.documentElement.style.setProperty('--vh', `${h * 0.01}px`);
     };
     syncViewportVh();
     window.addEventListener('orientationchange', () => setTimeout(syncViewportVh, 150));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        if (!document.activeElement || !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+          syncViewportVh();
+        }
+      });
+    }
     window.addEventListener('resize', () => {
       if (Math.abs(window.innerWidth - lastVhWidth) > 20) {
         lastVhWidth = window.innerWidth;
@@ -6037,6 +7471,7 @@
       openSettingsApi: () => openSettingsModal('api'),
       exportPdf: (kind, btn) => handleExportPdf(kind, btn),
       exportGdocs: (kind) => openGdocsExportModal(kind),
+      onEnterAssignments: () => renderAssignmentsWorkspace(),
     };
     if (global.StudyApp.IAEA) {
       global.StudyApp.IAEA.init();
@@ -6169,6 +7604,261 @@
   }
 
   // =========================================================================
+  // Pre-App Authentication Gate (Login / Sign Up / Guest / Logout)
+  // =========================================================================
+  function setAuthTab(tab) {
+    const isSignup = tab === 'signup';
+    const loginForm = $('auth-login-form');
+    const signupForm = $('auth-signup-form');
+    const loginTab = $('btn-auth-tab-login');
+    const signupTab = $('btn-auth-tab-signup');
+    const loginErr = $('auth-login-error');
+    const signupErr = $('auth-signup-error');
+
+    if (loginForm) loginForm.classList.toggle('hidden', isSignup);
+    if (signupForm) signupForm.classList.toggle('hidden', !isSignup);
+    if (loginTab) {
+      loginTab.classList.toggle('active', !isSignup);
+      loginTab.setAttribute('aria-selected', String(!isSignup));
+    }
+    if (signupTab) {
+      signupTab.classList.toggle('active', isSignup);
+      signupTab.setAttribute('aria-selected', String(isSignup));
+    }
+    if (loginErr) loginErr.classList.add('hidden');
+    if (signupErr) signupErr.classList.add('hidden');
+  }
+
+  function showAuthError(elId, msg) {
+    const el = $(elId);
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+
+  let isGuestUpgradeMode = false;
+
+  function openAuthGate(defaultTab, options) {
+    const opts = options || {};
+    isGuestUpgradeMode = Boolean(opts.fromGuestUpgrade);
+    const overlay = $('auth-gate-overlay');
+    if (!overlay) return;
+    setAuthTab(defaultTab || 'login');
+    const migrateBanner = $('auth-guest-migrate-banner');
+    if (migrateBanner) {
+      migrateBanner.classList.toggle('hidden', !isGuestUpgradeMode);
+    }
+    if (isGuestUpgradeMode) {
+      const curTrack = Storage.getCurriculumTrack();
+      const radio = document.querySelector(`input[name="auth-signup-track"][value="${curTrack}"]`);
+      if (radio) radio.checked = true;
+    }
+    overlay.classList.remove('hidden');
+    const pill = $('header-user-pill');
+    if (pill) pill.classList.add('hidden');
+  }
+
+  function closeAuthGate() {
+    isGuestUpgradeMode = false;
+    const migrateBanner = $('auth-guest-migrate-banner');
+    if (migrateBanner) migrateBanner.classList.add('hidden');
+    const overlay = $('auth-gate-overlay');
+    if (overlay) overlay.classList.add('hidden');
+    restoreViewportAfterModal(true);
+  }
+
+  function updateHeaderUserUI() {
+    const user = Storage.getCurrentUser();
+    const pill = $('header-user-pill');
+    const nickEl = $('header-user-nickname');
+    const hintEl = $('header-guest-hint');
+    const upgradeBtn = $('btn-guest-upgrade');
+    const logoutBtn = $('btn-header-logout');
+    if (!pill || !nickEl) return;
+    if (!user) {
+      pill.classList.add('hidden');
+      return;
+    }
+    const isGuest = Boolean(user.isGuest);
+    pill.classList.toggle('is-guest', isGuest);
+    nickEl.textContent = isGuest ? '게스트' : user.nickname || user.id;
+    if (hintEl) hintEl.classList.toggle('hidden', !isGuest);
+    if (upgradeBtn) upgradeBtn.classList.toggle('hidden', !isGuest);
+    if (logoutBtn) logoutBtn.textContent = isGuest ? '게스트 종료' : '로그아웃';
+    pill.classList.remove('hidden');
+  }
+
+  async function enterAppForCurrentUser(options) {
+    const opts = options || {};
+    closeAuthGate();
+    updateHeaderUserUI();
+    applyCurriculumTrackUI();
+
+    state.subjects = Storage.getSubjects();
+    let notes = await Storage.getAllNotes();
+    if (!Storage.isSeeded()) {
+      const samples = SampleData.createSampleNotes();
+      await Storage.bulkImportNotes(samples);
+      Storage.markSeeded();
+      notes = await Storage.getAllNotes();
+    }
+
+    state.notes = notes;
+    const last = Storage.getLastState();
+    if (last.subjectId && state.subjects.some((s) => s.id === last.subjectId)) {
+      state.activeSubjectId = last.subjectId;
+    } else {
+      state.activeSubjectId = state.subjects[0]?.id || null;
+    }
+    state.activeNoteId = null;
+
+    if (global.StudyApp && global.StudyApp.IAEA) {
+      global.StudyApp.IAEA.setMode('study');
+    }
+
+    renderSubjectTabs();
+    renderSidebar();
+    renderWorkspace();
+    renderTimerUI();
+    updateAssignmentNavBadge();
+
+    const savedKey = Storage.getApiKey();
+    if (!Storage.hasSelectedTrack() && !opts.skipTrackLauncher) {
+      openTrackLauncher(false);
+    } else if (savedKey) {
+      refreshAvailableModels(savedKey, { autoSaveDefault: false });
+    } else if (!Storage.isOnboardingDismissed() && !opts.skipOnboarding) {
+      setTimeout(() => openModal('onboarding-modal'), 250);
+    }
+  }
+
+  async function handleLogout() {
+    if (timerState.running) {
+      stopStudyTimer();
+    }
+    const wasGuest = Boolean(Storage.getCurrentUser()?.isGuest);
+    document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+    closeTrackLauncher();
+    await Storage.logoutUser();
+    state.subjects = [];
+    state.notes = [];
+    state.activeSubjectId = null;
+    state.activeNoteId = null;
+    const loginPw = $('auth-login-pw');
+    const signupPw = $('auth-signup-pw');
+    const signupPw2 = $('auth-signup-pw2');
+    if (loginPw) loginPw.value = '';
+    if (signupPw) signupPw.value = '';
+    if (signupPw2) signupPw2.value = '';
+    openAuthGate('login');
+    showToast(
+      wasGuest
+        ? '게스트 모드가 종료되어 임시 데이터가 모두 자동 삭제되었습니다.'
+        : '로그아웃되었습니다. 다른 계정으로 로그인하거나 새 계정을 만들 수 있습니다.'
+    );
+  }
+
+  function bindAuthEvents() {
+    document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.authTab === 'login') {
+          isGuestUpgradeMode = false;
+          const migrateBanner = $('auth-guest-migrate-banner');
+          if (migrateBanner) migrateBanner.classList.add('hidden');
+        }
+        setAuthTab(btn.dataset.authTab);
+      });
+    });
+
+    const loginForm = $('auth-login-form');
+    if (loginForm) {
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const userId = $('auth-login-id').value;
+        const password = $('auth-login-pw').value;
+        const remember = Boolean($('auth-remember-chk')?.checked);
+        const res = Storage.loginUser({ userId, password, remember });
+        if (!res.ok) {
+          showAuthError('auth-login-error', res.error);
+          return;
+        }
+        $('auth-login-pw').value = '';
+        await enterAppForCurrentUser();
+        showToast(`${res.user.nickname}님, 환영합니다!`, 'success');
+      });
+    }
+
+    const signupForm = $('auth-signup-form');
+    if (signupForm) {
+      signupForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nickname = $('auth-signup-nick').value;
+        const userId = $('auth-signup-id').value;
+        const password = $('auth-signup-pw').value;
+        const password2 = $('auth-signup-pw2').value;
+        const trackRadio = document.querySelector('input[name="auth-signup-track"]:checked');
+        const defaultTrack = trackRadio ? trackRadio.value : 'ib';
+
+        if (password !== password2) {
+          showAuthError('auth-signup-error', '비밀번호와 비밀번호 확인이 일치하지 않습니다.');
+          return;
+        }
+
+        const shouldMigrateGuest = isGuestUpgradeMode && Boolean(Storage.getCurrentUser()?.isGuest);
+        const res = Storage.registerUser({ nickname, userId, password, defaultTrack });
+        if (!res.ok) {
+          showAuthError('auth-signup-error', res.error);
+          return;
+        }
+
+        if (shouldMigrateGuest) {
+          await Storage.migrateGuestToUser(res.user.id, defaultTrack);
+        }
+
+        signupForm.reset();
+        await enterAppForCurrentUser({ skipTrackLauncher: true });
+        showToast(
+          shouldMigrateGuest
+            ? `${res.user.nickname}님 계정 생성 완료! 게스트에서 작성한 내용이 모두 저장되었습니다.`
+            : `${res.user.nickname}님 계정 생성 완료! (${defaultTrack === 'general' ? '일반과정' : 'IB 과정'} 시작)`,
+          'success'
+        );
+      });
+    }
+
+    const guestBtn = $('btn-auth-guest');
+    if (guestBtn) {
+      guestBtn.addEventListener('click', async () => {
+        await Storage.loginAsGuest();
+        await enterAppForCurrentUser();
+        showToast('게스트(체험하기) 모드로 시작합니다. 나가면 임시 데이터는 자동 삭제됩니다.', 'info');
+      });
+    }
+
+    const guestUpgradeBtn = $('btn-guest-upgrade');
+    if (guestUpgradeBtn) {
+      guestUpgradeBtn.addEventListener('click', () => {
+        openAuthGate('signup', { fromGuestUpgrade: true });
+      });
+    }
+
+    const logoutBtn = $('btn-header-logout');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', handleLogout);
+    }
+
+    // Immediate guest data purge when closing tab/window or navigating away
+    const purgeGuestOnExit = () => {
+      const curUser = Storage.getCurrentUser();
+      if (!curUser || curUser.isGuest) {
+        Storage.clearGuestDataSync();
+      }
+    };
+    window.addEventListener('pagehide', purgeGuestOnExit);
+    window.addEventListener('beforeunload', purgeGuestOnExit);
+  }
+
+  // =========================================================================
   // Initialization
   // =========================================================================
   async function init() {
@@ -6177,47 +7867,20 @@
     updateApiStatusUI();
     closeMobileSidebar();
     bindEvents();
+    bindAuthEvents();
 
     try {
       await Storage.init();
-      state.subjects = Storage.getSubjects();
 
-      let notes = await Storage.getAllNotes();
-
-      // Seed IB sample notes on first IB upgrade launch
-      if (!Storage.isSeeded()) {
-        const samples = SampleData.createSampleNotes();
-        await Storage.bulkImportNotes(samples);
-        Storage.markSeeded();
-        notes = await Storage.getAllNotes();
+      const activeUser = Storage.getCurrentUser();
+      if (!activeUser || activeUser.isGuest) {
+        // Clean any leftover guest data on fresh load so every guest session starts clean
+        await Storage.clearGuestData();
+        openAuthGate('login');
+        return;
       }
 
-      state.notes = notes;
-      const last = Storage.getLastState();
-      if (last.subjectId && state.subjects.some((s) => s.id === last.subjectId)) {
-        state.activeSubjectId = last.subjectId;
-      } else {
-        state.activeSubjectId = state.subjects[0]?.id || null;
-      }
-
-      // Start cleanly with no note auto-selected/highlighted until the user clicks one
-      state.activeNoteId = null;
-
-      renderSubjectTabs();
-      renderSidebar();
-      renderWorkspace();
-      renderTimerUI();
-
-      // Show 2-column Track Onboarding Launcher first if studyTrack is not yet saved in localStorage
-      const savedKey = Storage.getApiKey();
-      if (!Storage.hasSelectedTrack()) {
-        openTrackLauncher(false);
-      } else if (savedKey) {
-        refreshAvailableModels(savedKey, { autoSaveDefault: false });
-      } else if (!Storage.isOnboardingDismissed()) {
-        // First-visit welcome & 1-minute API setup modal
-        setTimeout(() => openModal('onboarding-modal'), 250);
-      }
+      await enterAppForCurrentUser();
     } catch (err) {
       console.error('Initialization failed:', err);
       showToast('저장소 초기화에 실패했습니다. 브라우저 설정을 확인해 주세요.', 'error');

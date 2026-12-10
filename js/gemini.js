@@ -2106,6 +2106,26 @@
         StorageRef && typeof StorageRef.getCurriculumTrack === 'function' && StorageRef.getCurriculumTrack() === 'general'
       );
 
+      const assignCtx = note && note.assignmentContext ? note.assignmentContext : null;
+      const assignContextBlock = assignCtx
+        ? [
+            '\n[연동된 과제 컨텍스트 — 이어서 작성]',
+            `- 과목: ${assignCtx.subjectName || ''}`,
+            `- 과제명: ${assignCtx.title || ''}`,
+            `- 과제 유형: ${assignCtx.type || ''}`,
+            assignCtx.dueDate ? `- 마감일: ${assignCtx.dueDate}` : '',
+            assignCtx.memo ? `- 세부 메모/평가 조건: ${assignCtx.memo}` : '',
+            Array.isArray(assignCtx.subtasks) && assignCtx.subtasks.length > 0
+              ? `- 세부 실행 계획:\n${assignCtx.subtasks
+                  .map((s, idx) => `  ${idx + 1}. [${s.done ? '완료' : '미완료'}] ${s.text}`)
+                  .join('\n')}`
+              : '',
+            '- 위 과제 조건과 실행 단계를 반영해 바로 활용 가능한 초안 개요, 문단 구성, 감점 방지 포인트를 우선 제시하세요.',
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : '';
+
       if (isGen) {
         const subjName = subject ? `${subject.name}${subject.level ? ` (${subject.level})` : ''}` : '고교 교과';
         const systemInstruction = [
@@ -2113,8 +2133,11 @@
           '- 현재 모드는 일반과정(내신·수능·세특) 전용입니다. 절대 IB 관련 용어(IB, HL, SL, Core, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점, Markscheme, AO1/AO2/AO3)를 사용하지 마세요.',
           '- 업로드된 교과서/수업 프린트/필기/기출 자료를 최우선 근거로 답변하고, 어느 개념·공식·지문에서 비롯된 내용인지 명확히 짚어주세요.',
           '- 학생의 질문이나 서술형 답안 초안에 대해 내신 서술형 채점 요소(필수 키워드·조건 충족)와 4대 오답 원인(개념 부족/선지 함정/조건 누락/시간·계산 실수) 관점으로 친절하고 정확하게 피드백하세요.',
+          assignContextBlock,
           ...getMathLatexRules(),
-        ].join('\n');
+        ]
+          .filter(Boolean)
+          .join('\n');
 
         return runWithPdfFallback(note, onProgress, async (forcePdfTextMode) => {
           const materialParts = await buildMaterialParts(note, subject, apiKey, onProgress, {
@@ -2181,7 +2204,10 @@
             '- 업로드된 영문 교재/슬라이드/워크시트/기출문제의 내용을 최우선 근거로 답변하고, 어느 개념·공식·사료·문단에서 비롯된 내용인지 명확히 짚어주세요.',
             '- 학생의 질문이나 답안 초안에 대해 **IB Markscheme 필수 키워드**와 **Command Term 요구 수준(AO1 단순 서술 / AO2 분석·적용 / AO3 한계·평가)** 충족 여부를 구체적으로 피드백하세요.',
             '- 자료 범위를 벗어나는 질문이면 먼저 자료에 없음을 밝힌 뒤 공식 IB Syllabus 지식으로 보충 설명하세요.',
-          ].join('\n');
+            assignContextBlock,
+          ]
+            .filter(Boolean)
+            .join('\n');
 
       return runWithPdfFallback(note, onProgress, async (forcePdfTextMode) => {
         const materialParts = await buildMaterialParts(note, subject, apiKey, onProgress, {
@@ -2680,6 +2706,157 @@
           ],
           generationConfig: { temperature: 0.25 },
         });
+      });
+    },
+
+    async generateAssignmentSubtasks({ apiKey, model, subjectName, assignmentTitle, assignmentType, dueDate, memo, isGeneral }) {
+      const trackRules = isGeneral
+        ? [
+            '당신은 대한민국 고등학교 2022 개정 교육과정(내신·수행평가·탐구 보고서) 학습 플래너 코치입니다.',
+            '절대 IB 전용 용어(IB, HL, SL, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점)를 사용하지 마세요.',
+          ]
+        : [
+            '당신은 IB Diploma Programme(IA, EE, TOK, Problem Set) 전문 학업 관리 코치입니다.',
+            'IB 공식 평가 기준과 제출 마감 일정에 맞춰 실행 가능한 단계별 계획을 설계하세요.',
+          ];
+
+      const systemInstruction = [
+        ...trackRules,
+        '사용자의 과제 정보를 바탕으로 바로 실행할 수 있는 **3~5단계 세부 실행 체크리스트**를 생성하세요.',
+        '각 단계는 구체적 행동 동사로 작성하고 45자 이내로 간결하게 정리하세요.',
+        '',
+        '반드시 아래 순수 JSON 객체 형식만 반환하세요 (코드 펜스 금지):',
+        '{',
+        '  "steps": [',
+        '    "1단계: 구체적 실행 항목",',
+        '    "2단계: 구체적 실행 항목",',
+        '    "3단계: 구체적 실행 항목",',
+        '    "4단계: 구체적 실행 항목"',
+        '  ]',
+        '}',
+      ].join('\n');
+
+      const userText = [
+        `[과목]: ${subjectName || '일반 과목'}`,
+        `[과제 유형]: ${assignmentType || '기타'}`,
+        `[과제명]: ${assignmentTitle}`,
+        dueDate ? `[마감일]: ${dueDate}` : '',
+        memo ? `[세부 메모]: ${memo}` : '',
+        '위 과제를 완수하기 위한 3~5단계 실행 체크리스트를 JSON으로 만들어 주세요.',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const raw = await callGemini({
+        apiKey,
+        model,
+        systemInstruction,
+        contents: [{ role: 'user', parts: [{ text: userText }] }],
+        generationConfig: {
+          temperature: 0.35,
+          responseMimeType: 'application/json',
+        },
+      });
+
+      const cleaned = String(raw || '')
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+
+      let steps = [];
+      try {
+        const parsed = JSON.parse(cleaned);
+        if (parsed && Array.isArray(parsed.steps)) {
+          steps = parsed.steps.map((s) => String(s || '').trim()).filter(Boolean);
+        }
+      } catch (_) {
+        steps = cleaned
+          .split('\n')
+          .map((line) => line.replace(/^[-*•\d.)\s]+/, '').trim())
+          .filter(Boolean);
+      }
+
+      if (steps.length === 0) {
+        throw new Error('세부 실행 단계를 해석하지 못했습니다. 다시 시도해 주세요.');
+      }
+
+      return steps.slice(0, 5).map((text, idx) => ({
+        id: `st_${Date.now()}_${idx}`,
+        text,
+        done: false,
+      }));
+    },
+
+    async analyzeHandwritingCoaching({ apiKey, model, subject, noteTitle, noteContent, canvasBase64, isGeneral }) {
+      const subjName = subject ? `${subject.name}${subject.level ? ` (${subject.level})` : ''}` : '일반 학습';
+      const trackRules = isGeneral
+        ? [
+            `당신은 대한민국 고등학교 2022 개정 교육과정 **${subjName}** 전문 학습 코치입니다.`,
+            '- 현재 모드는 일반과정(내신·수능·세특) 전용입니다. 절대 IB 관련 용어(IB, HL, SL, Core, IA, EA, EE, TOK, Criterion, Paper 1/2/3, 7점 만점, Markscheme)를 사용하지 마세요.',
+          ]
+        : [
+            `당신은 IB Diploma Programme **${subjName}** 전문 1:1 학습 코치입니다.`,
+            '- IB 공식 개념, Command Terms 및 논리 전개 기준에 맞춰 단계별로 코칭하세요.',
+          ];
+
+      const systemInstruction = [
+        ...trackRules,
+        ...getMathLatexRules(),
+        '',
+        '[핵심 코칭 원칙 — 정답 직행 금지 · 단계별 사고 유도]',
+        '- 학생이 손글씨 필기 이미지 또는 텍스트 노트에 적은 풀이를 보고, 바로 최종 정답만 내놓지 마세요.',
+        '- 반드시 아래 **4단 구조**를 정확히 지켜 Markdown으로 응답하세요:',
+        '',
+        '## 1. 필기 인식 요약',
+        '- 이미지/텍스트에서 읽어낸 문제 조건과 학생이 마지막으로 적은 수식·논리 단계를 `$$...$$` 또는 `$...$` 수식으로 깔끔하게 정리해 주세요. (학생이 글씨 인식이 맞는지 바로 확인할 수 있도록 작성)',
+        '',
+        '## 2. 막힌 지점 / 오류 진단',
+        '- 학생이 풀이를 멈춘 지점의 원인(핵심 개념 누락, 부호·계산 실수, 주어진 조건 미활용, 식 변형 방향 착오 등)을 정확하고 친절하게 짚어주세요.',
+        '',
+        '## 3. 다음 한 단계 힌트 (스텝 바이 스텝)',
+        '- 최종 정답을 스포일러하지 말고, **바로 다음 줄에 적어야 할 핵심 공식이나 접근 방향 1단계만** 제시해 학생이 스스로 이어서 풀 수 있게 유도하세요.',
+        '',
+        '<details>',
+        '<summary>📖 전체 풀이 및 검산 보기 (힌트를 보고도 막힐 때만 펼쳐보세요)</summary>',
+        '',
+        '- 위 힌트 이후의 전체 단계별 모범 풀이 과정과 최종 답, 검산 포인트를 상세히 작성하세요.',
+        '',
+        '</details>',
+      ].join('\n');
+
+      const parts = [];
+      if (canvasBase64) {
+        const cleanB64 = String(canvasBase64).replace(/^data:image\/\w+;base64,/, '');
+        parts.push({
+          inlineData: {
+            mimeType: 'image/png',
+            data: cleanB64,
+          },
+        });
+      }
+
+      const textPrompt = [
+        `[과목]: ${subjName} (${isGeneral ? '일반과정 내신·수능' : 'IB 과정'})`,
+        noteTitle ? `[노트 제목]: ${noteTitle}` : '',
+        noteContent && noteContent.trim()
+          ? `[텍스트 노트 / 문제 지문]\n${noteContent.trim()}`
+          : '[텍스트 노트]: (별도 타이핑 없음 — 첨부된 손글씨 필기 이미지를 판독해 주세요)',
+        canvasBase64
+          ? '\n위 손글씨 필기 이미지와 텍스트 노트를 함께 분석해 4단 구조로 풀이 막힘 진단 및 다음 한 단계 힌트를 제공해 주세요.'
+          : '\n위 텍스트 노트의 풀이를 분석해 4단 구조로 풀이 막힘 진단 및 다음 한 단계 힌트를 제공해 주세요.',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      parts.push({ text: textPrompt });
+
+      return callGemini({
+        apiKey,
+        model,
+        systemInstruction,
+        contents: [{ role: 'user', parts }],
+        generationConfig: { temperature: 0.3 },
       });
     },
   };

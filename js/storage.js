@@ -12,6 +12,8 @@
   const STORE_NOTES = 'notes';
 
   const LS_KEYS = {
+    USERS: 'studymate_users',
+    AUTH_SESSION: 'studymate_auth_session_v1',
     API_KEY: 'studymate_gemini_api_key',
     MODEL: 'studymate_gemini_model',
     CACHED_MODELS: 'studymate_gemini_cached_models_v1',
@@ -30,6 +32,7 @@
     DIFFICULTY: 'studymate_ai_difficulty_v1',
     SCORE_WEIGHTS: 'studymate_score_weights_v1',
     GEN_STRATEGY: 'studymate_gen_strategy_v1',
+    ASSIGNMENTS: 'studymate_assignments_v1',
     FIREBASE_URL: 'studymate_firebase_url_v1',
     CHAT_NICKNAME: 'studymate_chat_nickname_v1',
     UI_THEME_COLOR: 'studymate_ui_theme_color_v1',
@@ -160,10 +163,326 @@
     });
   }
 
+  function getStoredSession() {
+    try {
+      const localRaw = localStorage.getItem(LS_KEYS.AUTH_SESSION);
+      if (localRaw) {
+        const parsed = JSON.parse(localRaw);
+        if (parsed && parsed.id) return parsed;
+      }
+      const sessRaw = sessionStorage.getItem(LS_KEYS.AUTH_SESSION);
+      if (sessRaw) {
+        const parsed = JSON.parse(sessRaw);
+        if (parsed && parsed.id) return parsed;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function isGuestActive() {
+    const user = getStoredSession();
+    return !user || Boolean(user.isGuest);
+  }
+
+  function getActiveOwnerId() {
+    const user = getStoredSession();
+    if (!user || user.isGuest) return 'guest';
+    return String(user.id);
+  }
+
+  const GUEST_PREFIX = 'studymate_guest_';
+
+  function getUserKey(suffix) {
+    const owner = getActiveOwnerId();
+    if (owner === 'guest') {
+      return `${GUEST_PREFIX}${suffix}`;
+    }
+    return `studymate_user_${owner}_${suffix}`;
+  }
+
+  function readUserRaw(suffix) {
+    try {
+      const key = getUserKey(suffix);
+      if (isGuestActive()) {
+        return sessionStorage.getItem(key);
+      }
+      return localStorage.getItem(key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeUserRaw(suffix, val) {
+    try {
+      const key = getUserKey(suffix);
+      const store = isGuestActive() ? sessionStorage : localStorage;
+      if (val === null || val === undefined) {
+        store.removeItem(key);
+      } else {
+        store.setItem(key, String(val));
+      }
+    } catch (_) {}
+  }
+
+  function nsKey(baseKey) {
+    return getUserKey(baseKey);
+  }
+
+  function hashPasswordSimple(raw) {
+    const str = `StudyMate::v1::${String(raw || '')}`;
+    let h1 = 0xdeadbeef ^ str.length;
+    let h2 = 0x41c6ce57 ^ str.length;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+
   const Storage = {
+    // =========================================================================
+    // User Authentication & Account Isolation (localStorage: studymate_users)
+    // =========================================================================
+    getUsers() {
+      try {
+        const raw = localStorage.getItem(LS_KEYS.USERS);
+        const list = raw ? JSON.parse(raw) : [];
+        return Array.isArray(list) ? list : [];
+      } catch (_) {
+        return [];
+      }
+    },
+
+    saveUsers(users) {
+      try {
+        localStorage.setItem(LS_KEYS.USERS, JSON.stringify(Array.isArray(users) ? users : []));
+      } catch (_) {}
+    },
+
+    getCurrentUser() {
+      return getStoredSession();
+    },
+
+    registerUser({ nickname, userId, password, defaultTrack }) {
+      const cleanNick = String(nickname || '').trim();
+      const cleanId = String(userId || '').trim().toLowerCase();
+      const cleanPw = String(password || '');
+      const track = defaultTrack === 'general' ? 'general' : 'ib';
+
+      if (!cleanNick || cleanNick.length < 1) {
+        return { ok: false, error: '닉네임(이름)을 입력해 주세요.' };
+      }
+      if (!cleanId || cleanId.length < 3) {
+        return { ok: false, error: '아이디(또는 이메일)는 3자 이상 입력해 주세요.' };
+      }
+      if (!cleanPw || cleanPw.length < 4) {
+        return { ok: false, error: '비밀번호는 4자 이상 입력해 주세요.' };
+      }
+
+      const users = this.getUsers();
+      if (users.some((u) => String(u.id || '').toLowerCase() === cleanId)) {
+        return { ok: false, error: '이미 사용 중인 아이디입니다. 다른 아이디를 입력하거나 기존 계정으로 로그인해 주세요.' };
+      }
+
+      const newUser = {
+        id: cleanId,
+        nickname: cleanNick,
+        passwordHash: hashPasswordSimple(cleanPw),
+        defaultTrack: track,
+        createdAt: Date.now(),
+      };
+      users.push(newUser);
+      this.saveUsers(users);
+
+      const sessionObj = {
+        id: newUser.id,
+        nickname: newUser.nickname,
+        defaultTrack: newUser.defaultTrack,
+        isGuest: false,
+        loginAt: Date.now(),
+      };
+      try {
+        sessionStorage.removeItem(LS_KEYS.AUTH_SESSION);
+        localStorage.setItem(LS_KEYS.AUTH_SESSION, JSON.stringify(sessionObj));
+      } catch (_) {}
+
+      // Initialize permanent localStorage keys for the new member
+      this.setCurriculumTrack(track);
+      this.getSubjects(track);
+      return { ok: true, user: sessionObj };
+    },
+
+    async migrateGuestToUser(newUserId, fallbackTrack) {
+      if (!newUserId || newUserId === 'guest') return;
+      const suffixes = [
+        'studyTrack',
+        'subjects_ib',
+        'subjects_general',
+        'last_state_ib',
+        'last_state_general',
+        'assignments',
+        'seeded',
+        'weaknesses',
+        'weakness_summaries',
+        'score_records',
+        'study_time',
+        'gen_strategy',
+        'ia_data',
+        'ea_data',
+        'seteuk_data',
+        'csat_data',
+        'score_weights',
+        'canvas_map',
+      ];
+      try {
+        suffixes.forEach((suf) => {
+          const val = sessionStorage.getItem(`${GUEST_PREFIX}${suf}`);
+          if (val !== null) {
+            localStorage.setItem(`studymate_user_${newUserId}_${suf}`, val);
+          }
+        });
+        if (!localStorage.getItem(`studymate_user_${newUserId}_studyTrack`) && fallbackTrack) {
+          localStorage.setItem(`studymate_user_${newUserId}_studyTrack`, fallbackTrack === 'general' ? 'general' : 'ib');
+        }
+      } catch (_) {}
+
+      try {
+        const allNotes = await withStore('readonly', (store) => store.getAll());
+        const guestNotes = (allNotes || []).filter((n) => !n.ownerId || String(n.ownerId) === 'guest');
+        if (guestNotes.length > 0) {
+          const db = await openDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NOTES, 'readwrite');
+            const store = tx.objectStore(STORE_NOTES);
+            for (const gn of guestNotes) {
+              const newId = `${newUserId}::${String(gn.id).replace(/^guest::/, '')}`;
+              store.put(Object.assign({}, gn, { id: newId, ownerId: newUserId }));
+              store.delete(gn.id);
+            }
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        }
+      } catch (_) {}
+
+      await this.clearGuestData();
+    },
+
+    loginUser({ userId, password, remember }) {
+      const cleanId = String(userId || '').trim().toLowerCase();
+      const cleanPw = String(password || '');
+      if (!cleanId || !cleanPw) {
+        return { ok: false, error: '아이디와 비밀번호를 모두 입력해 주세요.' };
+      }
+
+      const users = this.getUsers();
+      const matched = users.find((u) => String(u.id || '').toLowerCase() === cleanId);
+      if (!matched || matched.passwordHash !== hashPasswordSimple(cleanPw)) {
+        return { ok: false, error: '아이디 또는 비밀번호가 일치하지 않습니다.' };
+      }
+
+      const sessionObj = {
+        id: matched.id,
+        nickname: matched.nickname,
+        defaultTrack: matched.defaultTrack || 'ib',
+        isGuest: false,
+        loginAt: Date.now(),
+      };
+      try {
+        localStorage.removeItem(LS_KEYS.AUTH_SESSION);
+        sessionStorage.removeItem(LS_KEYS.AUTH_SESSION);
+        if (remember) {
+          localStorage.setItem(LS_KEYS.AUTH_SESSION, JSON.stringify(sessionObj));
+        } else {
+          sessionStorage.setItem(LS_KEYS.AUTH_SESSION, JSON.stringify(sessionObj));
+        }
+      } catch (_) {}
+
+      if (!this.hasSelectedTrack() && matched.defaultTrack) {
+        this.setCurriculumTrack(matched.defaultTrack);
+      }
+      return { ok: true, user: sessionObj };
+    },
+
+    clearGuestDataSync() {
+      try {
+        // Safely remove only guest keys from sessionStorage (and never localStorage.clear()!)
+        const sessKeys = [];
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const k = sessionStorage.key(i);
+          if (k && k.startsWith(GUEST_PREFIX)) sessKeys.push(k);
+        }
+        sessKeys.forEach((k) => sessionStorage.removeItem(k));
+
+        // Remove guest auth session if current session is guest
+        const sessRaw = sessionStorage.getItem(LS_KEYS.AUTH_SESSION);
+        if (sessRaw) {
+          const parsed = JSON.parse(sessRaw);
+          if (!parsed || parsed.isGuest) sessionStorage.removeItem(LS_KEYS.AUTH_SESSION);
+        }
+
+        // Remove any stray studymate_guest_* keys from localStorage without touching studymate_users or studymate_user_*
+        const lsGuestKeys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(GUEST_PREFIX)) lsGuestKeys.push(k);
+        }
+        lsGuestKeys.forEach((k) => localStorage.removeItem(k));
+      } catch (_) {}
+    },
+
+    async clearGuestData() {
+      this.clearGuestDataSync();
+      try {
+        const allNotes = await withStore('readonly', (store) => store.getAll());
+        const guestNotes = (allNotes || []).filter((n) => !n.ownerId || String(n.ownerId) === 'guest');
+        if (guestNotes.length > 0) {
+          const db = await openDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_NOTES, 'readwrite');
+            const store = tx.objectStore(STORE_NOTES);
+            for (const gn of guestNotes) {
+              store.delete(gn.id);
+            }
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        }
+      } catch (_) {}
+    },
+
+    async loginAsGuest() {
+      await this.clearGuestData();
+      const guestSession = {
+        id: 'guest',
+        nickname: '게스트',
+        isGuest: true,
+        loginAt: Date.now(),
+      };
+      try {
+        localStorage.removeItem(LS_KEYS.AUTH_SESSION);
+        sessionStorage.setItem(LS_KEYS.AUTH_SESSION, JSON.stringify(guestSession));
+      } catch (_) {}
+      return guestSession;
+    },
+
+    async logoutUser() {
+      const wasGuest = isGuestActive();
+      try {
+        localStorage.removeItem(LS_KEYS.AUTH_SESSION);
+        sessionStorage.removeItem(LS_KEYS.AUTH_SESSION);
+      } catch (_) {}
+      if (wasGuest) {
+        await this.clearGuestData();
+      }
+    },
+
     hasSelectedTrack() {
       try {
-        const saved = localStorage.getItem(LS_KEYS.CURRICULUM_TRACK);
+        const saved = readUserRaw('studyTrack');
         return saved === 'ib' || saved === 'general';
       } catch (_) {
         return false;
@@ -172,7 +491,7 @@
 
     getCurriculumTrack() {
       try {
-        const saved = localStorage.getItem(LS_KEYS.CURRICULUM_TRACK);
+        const saved = readUserRaw('studyTrack');
         return saved === 'general' ? 'general' : 'ib';
       } catch (_) {
         return 'ib';
@@ -180,9 +499,7 @@
     },
 
     setCurriculumTrack(track) {
-      try {
-        localStorage.setItem(LS_KEYS.CURRICULUM_TRACK, track === 'general' ? 'general' : 'ib');
-      } catch (_) {}
+      writeUserRaw('studyTrack', track === 'general' ? 'general' : 'ib');
     },
 
     getDefaultSubjects(track) {
@@ -193,9 +510,9 @@
 
     getSubjects(track) {
       const t = track || this.getCurriculumTrack();
-      const key = t === 'general' ? LS_KEYS.GENERAL_SUBJECTS : LS_KEYS.SUBJECTS;
+      const suffix = t === 'general' ? 'subjects_general' : 'subjects_ib';
       try {
-        const raw = localStorage.getItem(key);
+        const raw = readUserRaw(suffix);
         if (!raw) {
           const defaults = this.getDefaultSubjects(t);
           this.saveSubjects(defaults, t);
@@ -213,10 +530,8 @@
 
     saveSubjects(subjects, track) {
       const t = track || this.getCurriculumTrack();
-      const key = t === 'general' ? LS_KEYS.GENERAL_SUBJECTS : LS_KEYS.SUBJECTS;
-      try {
-        localStorage.setItem(key, JSON.stringify(subjects || []));
-      } catch (_) {}
+      const suffix = t === 'general' ? 'subjects_general' : 'subjects_ib';
+      writeUserRaw(suffix, JSON.stringify(subjects || []));
     },
 
     async init() {
@@ -225,7 +540,12 @@
 
     async getAllNotes() {
       const notes = await withStore('readonly', (store) => store.getAll());
-      return (notes || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      const owner = getActiveOwnerId();
+      const owned = (notes || []).filter((n) => {
+        const noteOwner = n && n.ownerId ? String(n.ownerId) : 'guest';
+        return noteOwner === owner;
+      });
+      return owned.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     },
 
     async getNote(id) {
@@ -234,6 +554,7 @@
 
     async saveNote(note) {
       const record = Object.assign({}, note, {
+        ownerId: note && note.ownerId ? String(note.ownerId) : getActiveOwnerId(),
         updatedAt: Date.now(),
       });
       await withStore('readwrite', (store) => store.put(record));
@@ -267,12 +588,14 @@
 
     async bulkImportNotes(notes) {
       const db = await openDB();
+      const owner = getActiveOwnerId();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NOTES, 'readwrite');
         const store = tx.objectStore(STORE_NOTES);
         for (const note of notes) {
           if (note && note.id && note.subject) {
-            store.put(note);
+            const scopedId = owner === 'guest' || String(note.id).startsWith(`${owner}::`) ? note.id : `${owner}::${note.id}`;
+            store.put(Object.assign({}, note, { id: scopedId, ownerId: owner }));
           }
         }
         tx.oncomplete = () => resolve(notes.length);
@@ -469,7 +792,7 @@
     // =========================================================================
     getAllWeaknessesMap() {
       try {
-        const raw = localStorage.getItem(LS_KEYS.WEAKNESSES);
+        const raw = readUserRaw('weaknesses');
         return raw ? JSON.parse(raw) : {};
       } catch (_) {
         return {};
@@ -477,9 +800,7 @@
     },
 
     saveAllWeaknessesMap(map) {
-      try {
-        localStorage.setItem(LS_KEYS.WEAKNESSES, JSON.stringify(map || {}));
-      } catch (_) {}
+      writeUserRaw('weaknesses', JSON.stringify(map || {}));
     },
 
     getWeaknesses(subjectId) {
@@ -562,7 +883,7 @@
 
     getWeaknessSummary(subjectId) {
       try {
-        const raw = localStorage.getItem(LS_KEYS.WEAKNESS_SUMMARIES);
+        const raw = readUserRaw('weakness_summaries');
         const map = raw ? JSON.parse(raw) : {};
         return map[subjectId] || null;
       } catch (_) {
@@ -572,21 +893,21 @@
 
     saveWeaknessSummary(subjectId, summaryObj) {
       try {
-        const raw = localStorage.getItem(LS_KEYS.WEAKNESS_SUMMARIES);
+        const raw = readUserRaw('weakness_summaries');
         const map = raw ? JSON.parse(raw) : {};
         if (summaryObj) map[subjectId] = summaryObj;
         else delete map[subjectId];
-        localStorage.setItem(LS_KEYS.WEAKNESS_SUMMARIES, JSON.stringify(map));
+        writeUserRaw('weakness_summaries', JSON.stringify(map));
       } catch (_) {}
     },
 
     // =========================================================================
-    // 100-Point Score Converter Records (localStorage per subject)
+    // 100-Point Score Converter Records (per user)
     // =========================================================================
     getScoreRecords(subjectId) {
       if (!subjectId) return [];
       try {
-        const raw = localStorage.getItem(LS_KEYS.SCORE_RECORDS);
+        const raw = readUserRaw('score_records');
         const map = raw ? JSON.parse(raw) : {};
         return Array.isArray(map[subjectId]) ? map[subjectId] : [];
       } catch (_) {
@@ -597,12 +918,12 @@
     addScoreRecord(subjectId, record) {
       if (!subjectId || !record) return [];
       try {
-        const raw = localStorage.getItem(LS_KEYS.SCORE_RECORDS);
+        const raw = readUserRaw('score_records');
         const map = raw ? JSON.parse(raw) : {};
         const list = Array.isArray(map[subjectId]) ? map[subjectId] : [];
         list.unshift(record);
         map[subjectId] = list.slice(0, 100);
-        localStorage.setItem(LS_KEYS.SCORE_RECORDS, JSON.stringify(map));
+        writeUserRaw('score_records', JSON.stringify(map));
         return map[subjectId];
       } catch (_) {
         return [];
@@ -612,11 +933,11 @@
     deleteScoreRecord(subjectId, recordId) {
       if (!subjectId) return;
       try {
-        const raw = localStorage.getItem(LS_KEYS.SCORE_RECORDS);
+        const raw = readUserRaw('score_records');
         const map = raw ? JSON.parse(raw) : {};
         if (Array.isArray(map[subjectId])) {
           map[subjectId] = map[subjectId].filter((r) => r.id !== recordId);
-          localStorage.setItem(LS_KEYS.SCORE_RECORDS, JSON.stringify(map));
+          writeUserRaw('score_records', JSON.stringify(map));
         }
       } catch (_) {}
     },
@@ -656,10 +977,10 @@
 
     getLastState(track) {
       const t = track || this.getCurriculumTrack();
-      const key = t === 'general' ? LS_KEYS.GENERAL_LAST_STATE : LS_KEYS.LAST_STATE;
+      const suffix = t === 'general' ? 'last_state_general' : 'last_state_ib';
       const fallbackId = t === 'general' ? 'gen-korean' : 'ib-math-aa-hl';
       try {
-        const raw = localStorage.getItem(key);
+        const raw = readUserRaw(suffix);
         if (!raw) return { subjectId: fallbackId, noteId: null };
         const parsed = JSON.parse(raw);
         return {
@@ -673,24 +994,20 @@
 
     setLastState(state, track) {
       const t = track || this.getCurriculumTrack();
-      const key = t === 'general' ? LS_KEYS.GENERAL_LAST_STATE : LS_KEYS.LAST_STATE;
-      try {
-        localStorage.setItem(key, JSON.stringify(state));
-      } catch (_) {}
+      const suffix = t === 'general' ? 'last_state_general' : 'last_state_ib';
+      writeUserRaw(suffix, JSON.stringify(state));
     },
 
     isSeeded() {
       try {
-        return localStorage.getItem(LS_KEYS.SEEDED) === 'true';
+        return readUserRaw('seeded') === 'true';
       } catch (_) {
         return false;
       }
     },
 
     markSeeded() {
-      try {
-        localStorage.setItem(LS_KEYS.SEEDED, 'true');
-      } catch (_) {}
+      writeUserRaw('seeded', 'true');
     },
 
     getFirebaseUrl() {
@@ -750,7 +1067,7 @@
 
     getAllScoreRecordsMap() {
       try {
-        const raw = localStorage.getItem(LS_KEYS.SCORE_RECORDS);
+        const raw = readUserRaw('score_records');
         return raw ? JSON.parse(raw) : {};
       } catch (_) {
         return {};
@@ -758,13 +1075,11 @@
     },
 
     saveAllScoreRecordsMap(map) {
-      try {
-        localStorage.setItem(LS_KEYS.SCORE_RECORDS, JSON.stringify(map || {}));
-      } catch (_) {}
+      writeUserRaw('score_records', JSON.stringify(map || {}));
     },
 
     // =========================================================================
-    // Study / Rest Time Tracker (localStorage by Date & Subject)
+    // Study / Rest Time Tracker (per user by Date & Subject)
     // =========================================================================
     getLocalDateKey() {
       const d = new Date();
@@ -773,7 +1088,7 @@
 
     getStudyTimeStore() {
       try {
-        const raw = localStorage.getItem(LS_KEYS.STUDY_TIME);
+        const raw = readUserRaw('study_time');
         const parsed = raw ? JSON.parse(raw) : null;
         if (parsed && parsed.byDate && typeof parsed.byDate === 'object') {
           return parsed;
@@ -783,9 +1098,7 @@
     },
 
     saveStudyTimeStore(store) {
-      try {
-        localStorage.setItem(LS_KEYS.STUDY_TIME, JSON.stringify(store || { byDate: {} }));
-      } catch (_) {}
+      writeUserRaw('study_time', JSON.stringify(store || { byDate: {} }));
     },
 
     getTodayStudyTime() {
@@ -1017,7 +1330,7 @@
 
     getGenStrategyData() {
       try {
-        const raw = localStorage.getItem(LS_KEYS.GEN_STRATEGY);
+        const raw = readUserRaw('gen_strategy');
         return raw ? JSON.parse(raw) : {};
       } catch (_) {
         return {};
@@ -1028,7 +1341,69 @@
       try {
         const cur = this.getGenStrategyData();
         const next = { ...cur, ...(patch || {}), updatedAt: Date.now() };
-        localStorage.setItem(LS_KEYS.GEN_STRATEGY, JSON.stringify(next));
+        writeUserRaw('gen_strategy', JSON.stringify(next));
+      } catch (_) {}
+    },
+
+    getAssignments(trackOverride) {
+      const track = trackOverride || this.getCurriculumTrack();
+      try {
+        const raw = readUserRaw('assignments');
+        const map = raw ? JSON.parse(raw) : {};
+        return Array.isArray(map[track]) ? map[track] : [];
+      } catch (_) {
+        return [];
+      }
+    },
+
+    saveAssignments(list, trackOverride) {
+      const track = trackOverride || this.getCurriculumTrack();
+      try {
+        const raw = readUserRaw('assignments');
+        const map = raw ? JSON.parse(raw) : {};
+        map[track] = Array.isArray(list) ? list : [];
+        writeUserRaw('assignments', JSON.stringify(map));
+      } catch (_) {}
+    },
+
+    getNoteCanvas(noteId) {
+      if (!noteId) return null;
+      try {
+        const raw = readUserRaw('canvas_map');
+        const map = raw ? JSON.parse(raw) : {};
+        return map[noteId] || null;
+      } catch (_) {
+        return null;
+      }
+    },
+
+    saveNoteCanvas(noteId, payload) {
+      if (!noteId) return;
+      try {
+        const raw = readUserRaw('canvas_map');
+        const map = raw ? JSON.parse(raw) : {};
+        if (!payload || !payload.dataUrl) {
+          delete map[noteId];
+        } else {
+          map[noteId] = {
+            dataUrl: String(payload.dataUrl),
+            grid: payload.grid || 'grid',
+            updatedAt: Date.now(),
+          };
+        }
+        writeUserRaw('canvas_map', JSON.stringify(map));
+      } catch (_) {}
+    },
+
+    deleteNoteCanvas(noteId) {
+      if (!noteId) return;
+      try {
+        const raw = readUserRaw('canvas_map');
+        const map = raw ? JSON.parse(raw) : {};
+        if (map[noteId]) {
+          delete map[noteId];
+          writeUserRaw('canvas_map', JSON.stringify(map));
+        }
       } catch (_) {}
     },
 

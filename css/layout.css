@@ -653,3 +653,66 @@ a:hover {
     color: #111827 !important;
   }
 }
+
+
+/* ==========================================================================
+   Assignment & Deadline Tracker — PC Fixed Scroll vs Mobile Native Scroll
+   ========================================================================== */
+.assignments-workspace {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  background: var(--bg-app);
+}
+
+.assignments-workspace.hidden {
+  display: none !important;
+}
+
+.assignments-header-bar {
+  flex-shrink: 0;
+  padding: 18px 24px 14px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.assignments-list-scroll {
+  padding: 18px 24px 32px;
+  min-width: 0;
+}
+
+@media (min-width: 769px) {
+  .assignments-workspace {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .assignments-list-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-width: 768px) {
+  .assignments-workspace,
+  .assignments-list-scroll {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .assignments-header-bar {
+    padding: 14px 14px 12px;
+  }
+
+  .assignments-list-scroll {
+    padding: 14px 14px 32px;
+  }
+}

@@ -1416,7 +1416,10 @@
 
   function setMode(mode, subTab) {
     let highlightMode = mode;
-    if (mode === 'gen-strategy') {
+    if (mode === 'assignments') {
+      activeMode = 'assignments';
+      highlightMode = 'assignments';
+    } else if (mode === 'gen-strategy') {
       activeMode = 'iaea';
       activeSubTab = 'strategy';
       highlightMode = 'gen-strategy';
@@ -1433,10 +1436,12 @@
     const regularBody = document.getElementById('regular-app-body');
     const mobilePaneSwitcher = document.getElementById('mobile-pane-switcher');
     const iaeaWorkspace = document.getElementById('iaea-workspace');
+    const assignWorkspace = document.getElementById('assignments-workspace');
 
-    if (regularBody) regularBody.classList.toggle('hidden', activeMode === 'iaea');
-    if (mobilePaneSwitcher) mobilePaneSwitcher.classList.toggle('hidden', activeMode === 'iaea');
+    if (regularBody) regularBody.classList.toggle('hidden', activeMode !== 'study');
+    if (mobilePaneSwitcher) mobilePaneSwitcher.classList.toggle('hidden', activeMode !== 'study');
     if (iaeaWorkspace) iaeaWorkspace.classList.toggle('hidden', activeMode !== 'iaea');
+    if (assignWorkspace) assignWorkspace.classList.toggle('hidden', activeMode !== 'assignments');
 
     document.querySelectorAll('[data-workspace-mode]').forEach((btn) => {
       const isAct = btn.dataset.workspaceMode === highlightMode;
@@ -1446,6 +1451,10 @@
 
     if (activeMode === 'iaea') {
       render();
+    } else if (activeMode === 'assignments') {
+      stopEATimer();
+      const hooks = getHooks();
+      if (hooks.onEnterAssignments) hooks.onEnterAssignments();
     } else {
       stopEATimer();
     }
