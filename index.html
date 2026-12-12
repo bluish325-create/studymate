@@ -21,9 +21,9 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="./css/variables.css?v=30" />
-  <link rel="stylesheet" href="./css/layout.css?v=30" />
-  <link rel="stylesheet" href="./css/components.css?v=30" />
+  <link rel="stylesheet" href="./css/variables.css?v=34" />
+  <link rel="stylesheet" href="./css/layout.css?v=34" />
+  <link rel="stylesheet" href="./css/components.css?v=34" />
 </head>
 <body data-accent="emerald">
   <div class="app-shell">
@@ -71,12 +71,35 @@
               <span>📋 과제 관리</span>
               <span id="assignment-nav-badge" class="ws-nav-badge hidden" aria-label="현재 과목 미완료 과제 수">0</span>
             </button>
+            <button id="btn-mode-auto-review" class="ws-mode-btn" type="button" role="menuitem" aria-selected="false" data-workspace-mode="auto-review">
+              🧠 자동학습 (복습)
+            </button>
           </div>
         </div>
       </div>
 
       <!-- Header Right Controls -->
       <div class="header-right">
+        <!-- Ebbinghaus Auto-Review Local Notification Control -->
+        <div id="auto-review-wrap" class="auto-review-wrap">
+          <button id="btn-auto-review-toggle" class="auto-review-toggle-btn" type="button" aria-pressed="false" title="에빙하우스 망각곡선 기반 자동 복습 로컬 알림 켜기/끄기">
+            <span id="auto-review-bell-icon" aria-hidden="true">🔔</span>
+            <span class="api-status-label">자동 복습</span>
+            <span id="auto-review-btn-state" class="ar-state-pill">OFF</span>
+          </button>
+          <button id="btn-auto-review-menu" class="auto-review-menu-btn" type="button" aria-expanded="false" aria-controls="auto-review-popover" title="자동 복습 일정·설정 보기">▾</button>
+
+          <div id="auto-review-popover" class="quota-popover auto-review-popover hidden" role="dialog" aria-label="에빙하우스 자동 복습 설정 및 목록">
+            <div class="quota-pop-header">
+              <div>
+                <div class="quota-pop-title">🧠 에빙하우스 자동 복습</div>
+                <div class="quota-pop-model">기기 로컬 알림 · 서버 푸시 없음</div>
+              </div>
+            </div>
+            <div id="auto-review-pop-body" class="ar-pop-body"></div>
+          </div>
+        </div>
+
         <!-- Study / Rest Auto-Presence Focus Timer Widget -->
         <div id="study-timer-wrap" class="study-timer-wrap">
           <button id="btn-timer-toggle" class="timer-toggle-btn" type="button" title="공부·휴식 자동 감지 타이머 시작/종료">
@@ -319,6 +342,9 @@
           </button>
         </div>
 
+        <!-- Pane 0: Ebbinghaus Auto-Review Workspace -->
+        <section id="pane-auto-review" class="pane pane-auto-review hidden" aria-label="에빙하우스 자동학습"></section>
+
         <!-- Pane 1: Material Editor & File Upload -->
         <section id="pane-material" class="pane pane-material" aria-label="학습 자료 편집">
           <div class="material-header">
@@ -496,6 +522,9 @@
 
               <!-- Full Translation View Panel (Translated-only or Original+Translated Side-by-Side) -->
               <div id="translation-view-panel" class="translation-view-panel hidden"></div>
+
+              <!-- Ebbinghaus Auto-Review Note Banner -->
+              <div id="auto-review-note-banner" class="auto-review-note-banner hidden"></div>
 
               <!-- EE Real-Time 4,000-Word Count Meter (Shown only in EE Mode) -->
               <div id="ee-wordcount-bar" class="ee-wordcount-bar hidden">
@@ -890,6 +919,7 @@
         <button type="button" class="settings-tab-btn active" role="tab" data-settings-tab="theme">UI 테마 색상</button>
         <button type="button" class="settings-tab-btn" role="tab" data-settings-tab="api">Gemini API · 모델</button>
         <button type="button" class="settings-tab-btn" role="tab" data-settings-tab="chat">스터디 채팅</button>
+        <button type="button" class="settings-tab-btn" role="tab" data-settings-tab="notifications">알림 차단·설정</button>
         <button type="button" class="settings-tab-btn" role="tab" data-settings-tab="data">데이터 백업</button>
       </div>
 
@@ -993,7 +1023,12 @@
           </div>
         </div>
 
-        <!-- Tab 4: Data Backup, Storage & PWA -->
+        <!-- Tab 4: Notification Blocking & Category Controls -->
+        <div class="settings-section hidden" data-settings-panel="notifications">
+          <div id="settings-notifications-container"></div>
+        </div>
+
+        <!-- Tab 5: Data Backup, Storage & PWA -->
         <div class="settings-section hidden" data-settings-panel="data">
           <div class="form-group">
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
@@ -1583,16 +1618,18 @@
   </script>
 
   <!-- App Modules -->
-  <script src="./js/storage.js?v=30"></script>
-  <script src="./js/markdown.js?v=30"></script>
-  <script src="./js/gemini.js?v=30"></script>
-  <script src="./js/sampleData.js?v=30"></script>
-  <script src="./js/guide.js?v=30"></script>
-  <script src="./js/genStrategy.js?v=30"></script>
-  <script src="./js/iaea.js?v=30"></script>
-  <script src="./js/translator.js?v=30"></script>
-  <script src="./js/feedback.js?v=30"></script>
-  <script src="./js/app.js?v=30"></script>
+  <script src="./js/storage.js?v=34"></script>
+  <script src="./js/markdown.js?v=34"></script>
+  <script src="./js/gemini.js?v=34"></script>
+  <script src="./js/sampleData.js?v=34"></script>
+  <script src="./js/guide.js?v=34"></script>
+  <script src="./js/genStrategy.js?v=34"></script>
+  <script src="./js/iaea.js?v=34"></script>
+  <script src="./js/translator.js?v=34"></script>
+  <script src="./js/fsrs.js?v=34"></script>
+  <script src="./js/autoReview.js?v=34"></script>
+  <script src="./js/feedback.js?v=34"></script>
+  <script src="./js/app.js?v=34"></script>
 
   <!-- PWA Service Worker Registration -->
   <script>

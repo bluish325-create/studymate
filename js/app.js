@@ -246,7 +246,14 @@
     return `${d.getMonth() + 1}/${d.getDate()}`;
   }
 
-  function showToast(message, type) {
+  function showToast(message, type, options) {
+    const opts = options || {};
+    if (!opts.force && Storage && typeof Storage.getNotificationPrefs === 'function') {
+      const prefs = Storage.getNotificationPrefs();
+      if (prefs.categories && prefs.categories.muteInAppToasts) {
+        return;
+      }
+    }
     const container = $('toast-container');
     const toast = document.createElement('div');
     toast.className = `toast ${type || ''}`;
@@ -1249,7 +1256,30 @@
     $('ee-wc-hint').textContent = hint;
   }
 
+  function positionHeaderPopover(triggerEl, popEl) {
+    if (!popEl) return;
+    if (!triggerEl || window.innerWidth <= 1150) {
+      popEl.style.position = '';
+      popEl.style.top = '';
+      popEl.style.right = '';
+      popEl.style.left = '';
+      popEl.style.maxHeight = '';
+      return;
+    }
+    const rect = triggerEl.getBoundingClientRect();
+    const popWidth = Math.min(360, window.innerWidth - 24);
+    const rightPx = Math.max(12, Math.min(window.innerWidth - popWidth - 12, window.innerWidth - rect.right));
+    popEl.style.position = 'fixed';
+    popEl.style.top = `${Math.round(rect.bottom + 8)}px`;
+    popEl.style.right = `${Math.round(rightPx)}px`;
+    popEl.style.left = 'auto';
+    popEl.style.maxHeight = `calc(100dvh - ${Math.round(rect.bottom + 20)}px)`;
+  }
+
   function renderWorkspace() {
+    if (global.StudyApp && global.StudyApp.IAEA && global.StudyApp.IAEA.getMode() === 'auto-review') {
+      return;
+    }
     const activeSubject = getActiveSubject();
     const note = getActiveNote();
     const emptyEl = $('empty-workspace');
@@ -1311,6 +1341,9 @@
     renderAiPanel();
     if (global.StudyApp && global.StudyApp.Translator) {
       global.StudyApp.Translator.onNoteChanged();
+    }
+    if (global.StudyApp && global.StudyApp.AutoReview) {
+      global.StudyApp.AutoReview.renderUI();
     }
   }
 
@@ -3543,6 +3576,10 @@
     });
     if (state.activeSettingsTab === 'data') {
       renderStorageMonitor();
+    } else if (state.activeSettingsTab === 'notifications') {
+      if (global.StudyApp && global.StudyApp.AutoReview && typeof global.StudyApp.AutoReview.renderNotificationBlockCard === 'function') {
+        global.StudyApp.AutoReview.renderNotificationBlockCard($('settings-notifications-container'), { showGuide: true });
+      }
     }
   }
 
@@ -4870,6 +4907,10 @@
   function updateAssignmentNavBadge() {
     const badge = $('assignment-nav-badge');
     const triggerBadge = $('ws-trigger-badge');
+    const blocked =
+      Storage &&
+      typeof Storage.isNotificationBlocked === 'function' &&
+      Storage.isNotificationBlocked('assignmentDeadline');
     const list = Storage.getAssignments();
     const activeSubjId = state.activeSubjectId;
     const incompleteCount = activeSubjId
@@ -4878,7 +4919,7 @@
 
     [badge, triggerBadge].forEach((el) => {
       if (!el) return;
-      if (incompleteCount > 0) {
+      if (!blocked && incompleteCount > 0) {
         el.textContent = String(incompleteCount);
         el.classList.remove('hidden');
       } else {
@@ -7153,6 +7194,7 @@
       const willOpen = pop.classList.contains('hidden');
       pop.classList.toggle('hidden', !willOpen);
       $('btn-quota-widget').setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) positionHeaderPopover($('btn-quota-widget'), pop);
       renderQuotaWidget();
     });
 
@@ -7184,6 +7226,7 @@
       pop.classList.toggle('hidden', !willOpen);
       $('btn-timer-stats').setAttribute('aria-expanded', String(willOpen));
       if (willOpen) {
+        positionHeaderPopover($('btn-timer-stats'), pop);
         if (timerState.running) flushStudyTimerDelta();
         renderTimerUI();
       }
@@ -7473,6 +7516,7 @@
 
     // Expose clean hooks for the Interactive Guide module & IA·EA Workspace
     global.StudyApp = global.StudyApp || {};
+    global.StudyApp.positionHeaderPopover = positionHeaderPopover;
     global.StudyApp.IAEAHooks = {
       getSubjects: () => state.subjects.slice(),
       getActiveSubject: () => getActiveSubject(),
@@ -7484,6 +7528,12 @@
       exportPdf: (kind, btn) => handleExportPdf(kind, btn),
       exportGdocs: (kind) => openGdocsExportModal(kind),
       onEnterAssignments: () => renderAssignmentsWorkspace(),
+      onEnterAutoReview: () => {
+        if (global.StudyApp.AutoReview && global.StudyApp.AutoReview.renderWorkspacePane) {
+          global.StudyApp.AutoReview.renderWorkspacePane();
+        }
+      },
+      onEnterStudy: () => renderWorkspace(),
     };
     if (global.StudyApp.IAEA) {
       global.StudyApp.IAEA.init();
@@ -7532,7 +7582,8 @@
         exportPdf: (kind, btn) => handleExportPdf(kind, btn),
         exportGdocs: (kind) => openGdocsExportModal(kind),
         openSettingsApi: () => openSettingsModal('api'),
-        showToast: (msg, type) => showToast(msg, type),
+        showToast: (msg, type, opts) => showToast(msg, type, opts),
+        onNotificationPrefsChanged: () => updateAssignmentNavBadge(),
       });
     }
 
@@ -7551,7 +7602,8 @@
               : 'IA·EA 대비실'
             : '일반 학습',
         getDateStr: () => getTodayStamp().dateStr,
-        showToast: (msg, type) => showToast(msg, type),
+        showToast: (msg, type, opts) => showToast(msg, type, opts),
+        onNotificationPrefsChanged: () => updateAssignmentNavBadge(),
         openModal: (id) => openModal(id),
         closeModal: (id) => closeModal(id),
       });
@@ -7734,6 +7786,33 @@
     renderTimerUI();
     updateAssignmentNavBadge();
 
+    if (global.StudyApp && global.StudyApp.AutoReview) {
+      global.StudyApp.AutoReview.init({
+        getNotes: () => state.notes.slice(),
+        getActiveNote: () => getActiveNote(),
+        getSubjects: () => state.subjects.slice(),
+        showToast: (msg, type, opts) => showToast(msg, type, opts),
+        onNotificationPrefsChanged: () => updateAssignmentNavBadge(),
+        openNoteById: (noteId) => {
+          const target = state.notes.find((n) => n.id === noteId);
+          if (!target) return;
+          if (global.StudyApp && global.StudyApp.IAEA) {
+            global.StudyApp.IAEA.setMode('study');
+          }
+          if (target.subject && state.activeSubjectId !== target.subject) {
+            state.activeSubjectId = target.subject;
+          }
+          state.activeNoteId = target.id;
+          state.editorMode = 'preview';
+          persistLastState();
+          renderSubjectTabs();
+          renderSidebar();
+          renderWorkspace();
+          setMobilePane('material');
+        },
+      });
+    }
+
     const savedKey = Storage.getApiKey();
     if (!Storage.hasSelectedTrack() && !opts.skipTrackLauncher) {
       openTrackLauncher(false);
@@ -7747,6 +7826,9 @@
   async function handleLogout() {
     if (timerState.running) {
       stopStudyTimer();
+    }
+    if (global.StudyApp && global.StudyApp.AutoReview) {
+      global.StudyApp.AutoReview.cancelAllScheduledNotifications();
     }
     const wasGuest = Boolean(Storage.getCurrentUser()?.isGuest);
     document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));

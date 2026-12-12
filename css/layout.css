@@ -461,9 +461,12 @@ a:hover {
   overflow: visible;
 }
 
-.pane-material {
+.pane-material,
+.pane-auto-review {
   background: var(--bg-surface);
   border-right: 1px solid var(--border-subtle);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pane-ai {
@@ -610,7 +613,8 @@ a:hover {
     display: none;
   }
 
-  .workspace[data-mobile-pane='ai'] .pane-material {
+  .workspace[data-mobile-pane='ai'] .pane-material,
+  .workspace[data-mobile-pane='ai'] .pane-auto-review {
     display: none;
   }
 
@@ -686,6 +690,23 @@ a:hover {
 }
 
 @media (min-width: 1151px) {
+  .pane-auto-review {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .pane-auto-review .pane-scroll {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    max-width: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .assignments-workspace {
     flex: 1;
     min-height: 0;
@@ -701,6 +722,8 @@ a:hover {
 }
 
 @media (max-width: 1150px) {
+  .pane-auto-review,
+  .pane-auto-review .pane-scroll,
   .assignments-workspace,
   .assignments-list-scroll {
     height: auto !important;

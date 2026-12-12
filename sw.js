@@ -3,7 +3,7 @@
    Caches core static app shell while bypassing Gemini API traffic completely
    ========================================================================== */
 
-const CACHE_NAME = 'ib-studymate-static-v30';
+const CACHE_NAME = 'ib-studymate-static-v34';
 
 const CORE_ASSETS = [
   './',
@@ -11,19 +11,21 @@ const CORE_ASSETS = [
   './manifest.json',
   './icons/icon-192.svg',
   './icons/icon-512.svg',
-  './css/variables.css?v=30',
-  './css/layout.css?v=30',
-  './css/components.css?v=30',
-  './js/storage.js?v=30',
-  './js/markdown.js?v=30',
-  './js/gemini.js?v=30',
-  './js/sampleData.js?v=30',
-  './js/guide.js?v=30',
-  './js/genStrategy.js?v=30',
-  './js/iaea.js?v=30',
-  './js/translator.js?v=30',
-  './js/feedback.js?v=30',
-  './js/app.js?v=30',
+  './css/variables.css?v=34',
+  './css/layout.css?v=34',
+  './css/components.css?v=34',
+  './js/storage.js?v=34',
+  './js/markdown.js?v=34',
+  './js/gemini.js?v=34',
+  './js/sampleData.js?v=34',
+  './js/guide.js?v=34',
+  './js/genStrategy.js?v=34',
+  './js/iaea.js?v=34',
+  './js/translator.js?v=34',
+  './js/fsrs.js?v=34',
+  './js/autoReview.js?v=34',
+  './js/feedback.js?v=34',
+  './js/app.js?v=34',
 ];
 
 self.addEventListener('install', (event) => {
@@ -109,6 +111,97 @@ self.addEventListener('fetch', (event) => {
           return networkRes;
         })
         .catch(() => cached);
+    })
+  );
+});
+
+// ==========================================================================
+// Ebbinghaus Local Review Notification Scheduler (Zero Server Push)
+// ==========================================================================
+const swScheduledTimers = new Map();
+let swNotificationsBlocked = false;
+
+function clearAllSwReviewTimers() {
+  swScheduledTimers.forEach((tid) => clearTimeout(tid));
+  swScheduledTimers.clear();
+}
+
+self.addEventListener('message', (event) => {
+  const msg = event.data;
+  if (!msg || !msg.type) return;
+
+  if (msg.type === 'SET_NOTIFICATION_BLOCKED') {
+    swNotificationsBlocked = Boolean(msg.blocked);
+    if (swNotificationsBlocked) {
+      clearAllSwReviewTimers();
+    }
+    return;
+  }
+
+  if (msg.type === 'CANCEL_ALL_AUTO_REVIEW') {
+    clearAllSwReviewTimers();
+    return;
+  }
+
+  if (msg.type === 'SHOW_AUTO_REVIEW_NOW') {
+    if (swNotificationsBlocked) return;
+    event.waitUntil(
+      self.registration.showNotification(msg.title || '🧠 에빙하우스 복습 알림', {
+        body: msg.body || '지금 복습할 시간입니다.',
+        icon: './icons/icon-192.svg',
+        badge: './icons/icon-192.svg',
+        tag: msg.tag || 'studymate-review',
+        renotify: true,
+        data: msg.data || {},
+      })
+    );
+    return;
+  }
+
+  if (msg.type === 'SCHEDULE_AUTO_REVIEW_BATCH' && Array.isArray(msg.notifications)) {
+    clearAllSwReviewTimers();
+    if (swNotificationsBlocked) return;
+    msg.notifications.forEach((item) => {
+      const delayMs = Math.max(1000, Math.min(2147483647, Number(item.delayMs) || 1000));
+      const tid = setTimeout(() => {
+        swScheduledTimers.delete(item.itemId);
+        if (swNotificationsBlocked) return;
+        self.registration.showNotification(item.title || '🧠 에빙하우스 복습 알림', {
+          body: msg.body || item.body || '지금 복습할 시간입니다.',
+          icon: './icons/icon-192.svg',
+          badge: './icons/icon-192.svg',
+          tag: item.tag || `studymate-review-${item.itemId}`,
+          renotify: true,
+          data: item.data || { itemId: item.itemId, stageIndex: item.stageIndex },
+        });
+      }, delayMs);
+      swScheduledTimers.set(item.itemId, tid);
+    });
+  }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const itemId = data.itemId || '';
+  const stageIndex = data.stageIndex != null ? data.stageIndex : 0;
+  const targetUrl = itemId
+    ? `./?reviewItemId=${encodeURIComponent(itemId)}&stageIndex=${encodeURIComponent(stageIndex)}`
+    : './';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          client.postMessage({ type: 'AUTO_REVIEW_CLICK', itemId, stageIndex });
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
     })
   );
 });

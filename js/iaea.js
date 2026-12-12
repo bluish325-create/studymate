@@ -1414,11 +1414,25 @@
     }
   }
 
+  function closeTransientOverlays() {
+    ['auto-review-popover', 'timer-popover', 'quota-popover', 'subject-switcher-menu'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    if (sidebar) sidebar.classList.remove('open');
+    if (backdrop) backdrop.classList.remove('open');
+  }
+
   function setMode(mode, subTab) {
     let highlightMode = mode;
     if (mode === 'assignments') {
       activeMode = 'assignments';
       highlightMode = 'assignments';
+    } else if (mode === 'auto-review') {
+      activeMode = 'auto-review';
+      highlightMode = 'auto-review';
     } else if (mode === 'gen-strategy') {
       activeMode = 'iaea';
       activeSubTab = 'strategy';
@@ -1437,11 +1451,30 @@
     const mobilePaneSwitcher = document.getElementById('mobile-pane-switcher');
     const iaeaWorkspace = document.getElementById('iaea-workspace');
     const assignWorkspace = document.getElementById('assignments-workspace');
+    const paneAutoReview = document.getElementById('pane-auto-review');
+    const paneMaterial = document.getElementById('pane-material');
+    const emptyWorkspace = document.getElementById('empty-workspace');
+    const paneAi = document.getElementById('pane-ai');
+    const workspaceEl = document.getElementById('workspace');
 
-    if (regularBody) regularBody.classList.toggle('hidden', activeMode !== 'study');
-    if (mobilePaneSwitcher) mobilePaneSwitcher.classList.toggle('hidden', activeMode !== 'study');
+    const showRegularShell = activeMode === 'study' || activeMode === 'auto-review';
+    if (regularBody) regularBody.classList.toggle('hidden', !showRegularShell);
+    if (mobilePaneSwitcher) mobilePaneSwitcher.classList.toggle('hidden', !showRegularShell);
     if (iaeaWorkspace) iaeaWorkspace.classList.toggle('hidden', activeMode !== 'iaea');
     if (assignWorkspace) assignWorkspace.classList.toggle('hidden', activeMode !== 'assignments');
+    if (paneAutoReview) paneAutoReview.classList.toggle('hidden', activeMode !== 'auto-review');
+
+    if (activeMode === 'auto-review') {
+      if (paneMaterial) paneMaterial.classList.add('hidden');
+      if (emptyWorkspace) emptyWorkspace.classList.add('hidden');
+      if (paneAi) paneAi.classList.remove('hidden');
+      if (workspaceEl) workspaceEl.setAttribute('data-mobile-pane', 'material');
+      document.querySelectorAll('.mobile-pane-tab').forEach((t) => {
+        const isMat = t.dataset.mobilePane === 'material';
+        t.classList.toggle('active', isMat);
+        t.setAttribute('aria-selected', String(isMat));
+      });
+    }
 
     document.querySelectorAll('[data-workspace-mode]').forEach((btn) => {
       const isAct = btn.dataset.workspaceMode === highlightMode;
@@ -1451,15 +1484,26 @@
 
     syncTriggerLabel(highlightMode);
     closeModeMenu();
+    closeTransientOverlays();
 
+    const hooks = getHooks();
     if (activeMode === 'iaea') {
       render();
     } else if (activeMode === 'assignments') {
       stopEATimer();
-      const hooks = getHooks();
       if (hooks.onEnterAssignments) hooks.onEnterAssignments();
+    } else if (activeMode === 'auto-review') {
+      stopEATimer();
+      if (hooks.onEnterAutoReview) hooks.onEnterAutoReview();
+      const scrollEl = paneAutoReview ? paneAutoReview.querySelector('.pane-scroll') : null;
+      if (scrollEl) scrollEl.scrollTop = 0;
     } else {
       stopEATimer();
+      if (hooks.onEnterStudy) hooks.onEnterStudy();
+    }
+
+    if (window.innerWidth <= 1150) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   }
 

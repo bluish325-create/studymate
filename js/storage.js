@@ -336,6 +336,8 @@
         'csat_data',
         'score_weights',
         'canvas_map',
+        'auto_review',
+        'notif_prefs',
       ];
       try {
         suffixes.forEach((suf) => {
@@ -1405,6 +1407,86 @@
           writeUserRaw('canvas_map', JSON.stringify(map));
         }
       } catch (_) {}
+    },
+
+    getAutoReviewState() {
+      try {
+        const raw = readUserRaw('auto_review');
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
+      }
+    },
+
+    saveAutoReviewState(stateObj) {
+      try {
+        writeUserRaw('auto_review', JSON.stringify(stateObj || {}));
+      } catch (_) {}
+    },
+
+    getFsrsCalibration() {
+      const st = this.getAutoReviewState();
+      return st && st.calibration && typeof st.calibration === 'object' ? st.calibration : null;
+    },
+
+    saveFsrsCalibration(cal) {
+      const st = this.getAutoReviewState() || {};
+      this.saveAutoReviewState({ ...st, calibration: cal || null });
+    },
+
+    getDefaultNotificationPrefs() {
+      return {
+        notifications_blocked: false,
+        categories: {
+          assignmentDeadline: true,
+          studyTimer: true,
+          dailyReminder: true,
+          muteInAppToasts: false,
+        },
+      };
+    },
+
+    getNotificationPrefs() {
+      const def = this.getDefaultNotificationPrefs();
+      try {
+        const raw = readUserRaw('notif_prefs');
+        if (!raw) return def;
+        const parsed = JSON.parse(raw);
+        return {
+          notifications_blocked: Boolean(parsed && parsed.notifications_blocked),
+          categories: {
+            ...def.categories,
+            ...(parsed && parsed.categories ? parsed.categories : {}),
+          },
+        };
+      } catch (_) {
+        return def;
+      }
+    },
+
+    saveNotificationPrefs(patch) {
+      const cur = this.getNotificationPrefs();
+      const next = {
+        notifications_blocked:
+          patch && typeof patch.notifications_blocked === 'boolean'
+            ? patch.notifications_blocked
+            : cur.notifications_blocked,
+        categories: {
+          ...cur.categories,
+          ...(patch && patch.categories ? patch.categories : {}),
+        },
+      };
+      try {
+        writeUserRaw('notif_prefs', JSON.stringify(next));
+      } catch (_) {}
+      return next;
+    },
+
+    isNotificationBlocked(category) {
+      const prefs = this.getNotificationPrefs();
+      if (prefs.notifications_blocked) return true;
+      if (category && prefs.categories && prefs.categories[category] === false) return true;
+      return false;
     },
 
     async exportAllData(scopeSubjectId) {
