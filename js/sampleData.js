@@ -387,10 +387,46 @@
     return list;
   }
 
+  function createGeneralSampleNotes() {
+    const now = Date.now();
+    return [
+      {
+        id: 'sample-gen-math-1',
+        subject: 'gen-common-math1',
+        title: '다항식의 연산과 나머지정리 (2022 개정)',
+        unitTag: '1학기 중간 · 공통수학1',
+        content: [
+          '## 1. 항등식과 나머지정리 핵심',
+          '- 다항식 $P(x)$를 일차식 $x - \\alpha$로 나눈 나머지는 $R = P(\\alpha)$이다.',
+          '- **인수정리**: $P(\\alpha) = 0 \\iff P(x)$는 $x - \\alpha$로 나누어떨어진다.',
+          '- **조립제법 주의점**: 일차식 $ax + b$로 나눌 때는 몫을 $a$로 한 번 더 나누어야 한다.',
+        ].join('\n'),
+        noteType: 'concept',
+        attachments: [],
+        updatedAt: now - 3600000,
+      },
+      {
+        id: 'sample-gen-physics-1',
+        subject: 'gen-physics',
+        title: '역학적 에너지 보존과 운동량·충격량',
+        unitTag: '1학기 기말 · 물리학',
+        content: [
+          '## 1. 핵심 개념 정리',
+          '- 운동량: $\\vec{p} = m\\vec{v}$, 충격량: $\\vec{I} = \\vec{F}\\Delta t = \\Delta \\vec{p}$',
+          '- 마찰이나 공기 저항이 없을 때 역학적 에너지 $E = E_k + E_p$는 항상 보존된다.',
+        ].join('\n'),
+        noteType: 'concept',
+        attachments: [],
+        updatedAt: now - 7200000,
+      },
+    ];
+  }
+
   const GENERAL_CURRICULUM_CATALOG = buildGeneralCurriculumCatalog();
 
   global.StudyApp.SampleData = {
     createSampleNotes,
+    createGeneralSampleNotes,
     GENERAL_CURRICULUM_GROUPS,
     GENERAL_CURRICULUM_CATALOG,
   };

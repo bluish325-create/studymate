@@ -687,12 +687,56 @@
 
     const modeIaeaBtn = $('btn-mode-iaea');
     if (modeIaeaBtn) {
-      modeIaeaBtn.textContent = gen ? '🏫 내신·수능 대비실' : '🎯 IA · EA 대비실';
+      modeIaeaBtn.classList.toggle('hidden', gen);
+      modeIaeaBtn.textContent = '🎯 IA · EA 대비실';
     }
     const modeGenStratBtn = $('btn-mode-gen-strategy');
     if (modeGenStratBtn) {
       modeGenStratBtn.classList.toggle('hidden', !gen);
+      modeGenStratBtn.textContent = '📝 내신·수행평가 대비실';
     }
+
+    // Filter Study Sites Quick Links by track
+    document.querySelectorAll('#study-links-modal .study-link-card[data-track]').forEach((card) => {
+      const tr = card.dataset.track;
+      const hide = (gen && tr === 'ib') || (!gen && tr === 'general');
+      card.classList.toggle('hidden', hide);
+    });
+
+    // Subject Modal: 2022 Curriculum Classification vs IB Level
+    const subjLevelLabel = $('label-subject-level');
+    const subjLevelSel = $('select-subject-level');
+    const subjSemGroup = $('subject-semester-group');
+    if (subjLevelLabel) subjLevelLabel.textContent = gen ? '과목 이수 구분' : 'IB 레벨';
+    if (subjLevelSel) {
+      const prevVal = subjLevelSel.value;
+      subjLevelSel.innerHTML = gen
+        ? '<option value="공통과목">공통과목</option><option value="일반선택">일반선택</option><option value="진로선택">진로선택</option><option value="융합선택">융합선택</option>'
+        : '<option value="HL">HL (Higher)</option><option value="SL">SL (Standard)</option><option value="Core">Core (TOK/EE)</option>';
+      if (Array.from(subjLevelSel.options).some((o) => o.value === prevVal)) {
+        subjLevelSel.value = prevVal;
+      }
+    }
+    if (subjSemGroup) subjSemGroup.classList.toggle('hidden', !gen);
+
+    // Note Type Chips: 4 General Track Study Formats vs IB Note Types
+    const genNoteLabels = {
+      concept: '📘 내신 지필평가 대비',
+      exam: '🎯 수능·학평 기출 분석',
+      ee: '📑 수행평가 · 탐구보고서',
+      flashcard: '🗂️ 개념 암기 · 빈칸 복습',
+    };
+    const ibNoteLabels = {
+      concept: '📖 개념 정리',
+      exam: '📝 기출/Paper 풀이',
+      ee: '🎓 EE/IA 초안',
+      flashcard: '🗂️ 암기 카드',
+    };
+    document.querySelectorAll('.note-type-chip[data-note-type]').forEach((chip) => {
+      const t = chip.dataset.noteType;
+      if (gen && genNoteLabels[t]) chip.textContent = genNoteLabels[t];
+      else if (!gen && ibNoteLabels[t]) chip.textContent = ibNoteLabels[t];
+    });
 
     const aiTitle = $('ai-pane-title-text');
     if (aiTitle) aiTitle.textContent = gen ? '내신·수능 AI 학습 도우미' : 'IB AI 학습 도우미';
@@ -7980,7 +8024,9 @@
     state.subjects = Storage.getSubjects();
     let notes = await Storage.getAllNotes();
     if (!Storage.isSeeded()) {
-      const samples = SampleData.createSampleNotes();
+      const samples = isGeneralTrack() && SampleData.createGeneralSampleNotes
+        ? SampleData.createGeneralSampleNotes()
+        : SampleData.createSampleNotes();
       await Storage.bulkImportNotes(samples);
       Storage.markSeeded();
       notes = await Storage.getAllNotes();

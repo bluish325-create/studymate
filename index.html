@@ -21,9 +21,9 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="./css/variables.css?v=38" />
-  <link rel="stylesheet" href="./css/layout.css?v=38" />
-  <link rel="stylesheet" href="./css/components.css?v=38" />
+  <link rel="stylesheet" href="./css/variables.css?v=39" />
+  <link rel="stylesheet" href="./css/layout.css?v=39" />
+  <link rel="stylesheet" href="./css/components.css?v=39" />
 </head>
 <body data-accent="emerald" data-header-mode="unified">
   <div class="app-shell">
@@ -849,6 +849,16 @@
                 <option value="Core">Core (TOK/EE)</option>
               </select>
             </div>
+          </div>
+
+          <div id="subject-semester-group" class="form-group hidden">
+            <label class="form-label" for="select-subject-semester">학기 구분</label>
+            <select id="select-subject-semester" class="form-select">
+              <option value="1학기 중간">1학기 중간</option>
+              <option value="1학기 기말">1학기 기말</option>
+              <option value="2학기 중간">2학기 중간</option>
+              <option value="2학기 기말">2학기 기말</option>
+            </select>
           </div>
 
           <div class="form-group">
@@ -1725,27 +1735,35 @@
       </div>
       <div class="modal-body">
         <div class="study-links-grid">
-          <a class="study-link-card" href="https://www.desmos.com/calculator" target="_blank" rel="noopener noreferrer">
+          <a class="study-link-card" data-track="all" href="https://www.desmos.com/calculator" target="_blank" rel="noopener noreferrer">
             <strong>📐 Desmos 그래프 계산기</strong>
             <span>함수·미적분·통계 시각화</span>
           </a>
-          <a class="study-link-card" href="https://www.wolframalpha.com/" target="_blank" rel="noopener noreferrer">
+          <a class="study-link-card" data-track="all" href="https://www.wolframalpha.com/" target="_blank" rel="noopener noreferrer">
             <strong>🧮 WolframAlpha</strong>
             <span>수식 풀이 · 과학 연산</span>
           </a>
-          <a class="study-link-card" href="https://scholar.google.com/" target="_blank" rel="noopener noreferrer">
+          <a class="study-link-card" data-track="ib" href="https://scholar.google.com/" target="_blank" rel="noopener noreferrer">
             <strong>🎓 Google Scholar</strong>
             <span>EE · IA · 탐구 보고서 논문 검색</span>
           </a>
-          <a class="study-link-card" href="https://www.ebsi.co.kr/" target="_blank" rel="noopener noreferrer">
+          <a class="study-link-card" data-track="general" href="https://www.ebsi.co.kr/" target="_blank" rel="noopener noreferrer">
             <strong>📚 EBSi</strong>
             <span>내신·수능 기출 및 개념 강의</span>
           </a>
-          <a class="study-link-card" href="https://www.geogebra.org/calculator" target="_blank" rel="noopener noreferrer">
+          <a class="study-link-card" data-track="general" href="https://www.kice.re.kr/" target="_blank" rel="noopener noreferrer">
+            <strong>📝 한국교육과정평가원 (기출)</strong>
+            <span>수능·모의평가 공식 기출문제</span>
+          </a>
+          <a class="study-link-card" data-track="general" href="https://www.adiga.kr/" target="_blank" rel="noopener noreferrer">
+            <strong>🏫 대학어디가</strong>
+            <span>대입정보포털 · 학과/전형 안내</span>
+          </a>
+          <a class="study-link-card" data-track="all" href="https://www.geogebra.org/calculator" target="_blank" rel="noopener noreferrer">
             <strong>📊 GeoGebra</strong>
             <span>기하 · 3D 도형 · 벡터</span>
           </a>
-          <a class="study-link-card" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
+          <a class="study-link-card" data-track="all" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
             <strong>🔑 Google AI Studio</strong>
             <span>Gemini API 키 발급 및 관리</span>
           </a>
@@ -1795,18 +1813,18 @@
   </script>
 
   <!-- App Modules -->
-  <script src="./js/storage.js?v=38"></script>
-  <script src="./js/markdown.js?v=38"></script>
-  <script src="./js/gemini.js?v=38"></script>
-  <script src="./js/sampleData.js?v=38"></script>
-  <script src="./js/guide.js?v=38"></script>
-  <script src="./js/genStrategy.js?v=38"></script>
-  <script src="./js/iaea.js?v=38"></script>
-  <script src="./js/translator.js?v=38"></script>
-  <script src="./js/fsrs.js?v=38"></script>
-  <script src="./js/autoReview.js?v=38"></script>
-  <script src="./js/feedback.js?v=38"></script>
-  <script src="./js/app.js?v=38"></script>
+  <script src="./js/storage.js?v=39"></script>
+  <script src="./js/markdown.js?v=39"></script>
+  <script src="./js/gemini.js?v=39"></script>
+  <script src="./js/sampleData.js?v=39"></script>
+  <script src="./js/guide.js?v=39"></script>
+  <script src="./js/genStrategy.js?v=39"></script>
+  <script src="./js/iaea.js?v=39"></script>
+  <script src="./js/translator.js?v=39"></script>
+  <script src="./js/fsrs.js?v=39"></script>
+  <script src="./js/autoReview.js?v=39"></script>
+  <script src="./js/feedback.js?v=39"></script>
+  <script src="./js/app.js?v=39"></script>
 
   <!-- PWA Service Worker Registration -->
   <script>

@@ -600,11 +600,14 @@
     const opts = options || {};
     const forcePdfTextMode = Boolean(opts.forcePdfTextMode);
     const parts = [];
+    const isGen = isGeneralTrackActive();
     const profile = resolveIBProfile(subject);
 
-    let textContext = `[IB 과목 및 레벨]: ${profile.fullTitle} (${profile.groupLabel})\n[학습 노트 제목]: ${note.title || '제목 없음'}\n`;
+    let textContext = isGen
+      ? `[과목 및 이수 구분]: ${(subject && subject.name) || '일반과정 과목'} (${(subject && subject.level) || '일반선택'})\n[학습 노트 제목]: ${note.title || '제목 없음'}\n`
+      : `[IB 과목 및 레벨]: ${profile.fullTitle} (${profile.groupLabel})\n[학습 노트 제목]: ${note.title || '제목 없음'}\n`;
     if (note.unitTag) {
-      textContext += `[Syllabus Topic / Paper]: ${note.unitTag}\n`;
+      textContext += isGen ? `[단원 / 학기]: ${note.unitTag}\n` : `[Syllabus Topic / Paper]: ${note.unitTag}\n`;
     }
     if (note.content && note.content.trim()) {
       textContext += `\n[학생이 입력한 학습 노트 / 원문 발췌]\n${note.content.trim()}\n`;
