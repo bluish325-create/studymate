@@ -680,12 +680,10 @@
   function applyCurriculumTrackUI() {
     const gen = isGeneralTrack();
 
-    document.title = gen
-      ? 'StudyMate — 내신·수능·세특 AI 학습 플랫폼'
-      : 'IB StudyMate — IB 시험 대비 AI 학습 플랫폼';
+    document.title = 'study mate';
 
     const brandTitle = $('brand-title-text');
-    if (brandTitle) brandTitle.textContent = 'StudyMate';
+    if (brandTitle) brandTitle.textContent = 'study mate';
 
     const modeIaeaBtn = $('btn-mode-iaea');
     if (modeIaeaBtn) {
@@ -823,7 +821,7 @@
 
     const settingsTitle = $('settings-modal-title');
     if (settingsTitle) {
-      settingsTitle.textContent = gen ? '통합 설정 (StudyMate)' : '통합 설정 (StudyMate IB)';
+      settingsTitle.textContent = '통합 설정 (study mate)';
     }
 
     const scoreTitle = $('score-calc-modal-title');
@@ -3738,7 +3736,7 @@
       deferredInstallPrompt.prompt();
       const choice = await deferredInstallPrompt.userChoice;
       if (choice && choice.outcome === 'accepted') {
-        showToast('IB StudyMate 앱 설치를 시작합니다!', 'success');
+        showToast('study mate 앱 설치를 시작합니다!', 'success');
       }
     } catch (err) {
       console.warn('[PWA] Install prompt error:', err);
@@ -4120,7 +4118,7 @@
   }
 
   function sanitizeFilenamePart(str) {
-    return String(str || 'StudyMate')
+    return String(str || 'study mate')
       .replace(/[\\/:*?"<>|]+/g, '')
       .replace(/\s+/g, '_')
       .slice(0, 40);
@@ -4222,7 +4220,7 @@
 
     return `
       <div style="font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', Arial, sans-serif; color: #111827; font-size: 10.5pt; line-height: 1.6;">
-        <p style="font-size: 9.5pt; color: #475569; margin: 0 0 4pt;"><strong>IB StudyMate</strong> · ${Markdown.escapeHtml(headerInfo.subjectName)} · ${Markdown.escapeHtml(headerInfo.docTypeLabel)} · ${headerInfo.dateStr}</p>
+        <p style="font-size: 9.5pt; color: #475569; margin: 0 0 4pt;"><strong>study mate</strong> · ${Markdown.escapeHtml(headerInfo.subjectName)} · ${Markdown.escapeHtml(headerInfo.docTypeLabel)} · ${headerInfo.dateStr}</p>
         <h1 style="font-size: 18pt; font-weight: 800; color: #0f172a; margin: 0 0 4pt;">${Markdown.escapeHtml(headerInfo.title)}</h1>
         ${headerInfo.unitTag ? `<p style="font-size: 10pt; color: #64748b; margin: 0 0 12pt;">${Markdown.escapeHtml(headerInfo.unitTag)}</p>` : ''}
         <hr style="border: none; border-top: 2px solid #0f172a; margin: 8pt 0 14pt;" />
@@ -4324,7 +4322,7 @@
       <div class="print-header">
         <div class="print-meta-row">
           <span class="print-subject-badge">${Markdown.escapeHtml(subjectName)} · ${Markdown.escapeHtml(docTypeLabel.replace(/_/g, ' '))}</span>
-          <span>IB StudyMate · 생성일 ${dateStr}</span>
+          <span>study mate · 생성일 ${dateStr}</span>
         </div>
         <h1 class="print-doc-title">${Markdown.escapeHtml(title)}</h1>
         ${unitTag ? `<div class="print-doc-sub">${Markdown.escapeHtml(unitTag)}</div>` : ''}
@@ -7051,7 +7049,7 @@
         const text = await file.text();
         const parsed = JSON.parse(text);
         if (!parsed || !Array.isArray(parsed.notes)) {
-          throw new Error('올바른 StudyMate IB 백업 파일이 아닙니다.');
+          throw new Error('올바른 study mate 백업 파일이 아닙니다.');
         }
         // Merge imported subjects safely without deleting unrelated existing subjects
         if (Array.isArray(parsed.subjects) && parsed.subjects.length > 0) {
@@ -7183,7 +7181,7 @@
     global.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
       updatePwaInstallUI();
-      showToast('IB StudyMate가 기기에 앱으로 설치되었습니다!', 'success');
+      showToast('study mate가 기기에 앱으로 설치되었습니다!', 'success');
     });
 
     const headerInstallBtn = $('btn-install-pwa-header');

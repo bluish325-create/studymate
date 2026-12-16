@@ -1,6 +1,6 @@
 {
-  "name": "IB StudyMate",
-  "short_name": "StudyMate",
+  "name": "study mate",
+  "short_name": "study mate",
   "description": "IB Diploma 시험 대비 및 Extended Essay(EE) 전담 AI 학습 플랫폼",
   "start_url": "./index.html",
   "scope": "./",
