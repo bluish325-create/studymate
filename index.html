@@ -21,11 +21,11 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="./css/variables.css?v=34" />
-  <link rel="stylesheet" href="./css/layout.css?v=34" />
-  <link rel="stylesheet" href="./css/components.css?v=34" />
+  <link rel="stylesheet" href="./css/variables.css?v=36" />
+  <link rel="stylesheet" href="./css/layout.css?v=36" />
+  <link rel="stylesheet" href="./css/components.css?v=36" />
 </head>
-<body data-accent="emerald">
+<body data-accent="emerald" data-header-mode="unified">
   <div class="app-shell">
     <!-- Top Header -->
     <header class="app-header">
@@ -82,12 +82,12 @@
       <div class="header-right">
         <!-- Ebbinghaus Auto-Review Local Notification Control -->
         <div id="auto-review-wrap" class="auto-review-wrap">
-          <button id="btn-auto-review-toggle" class="auto-review-toggle-btn" type="button" aria-pressed="false" title="에빙하우스 망각곡선 기반 자동 복습 로컬 알림 켜기/끄기">
+          <button id="btn-auto-review-toggle" class="auto-review-toggle-btn header-expanded-only" type="button" aria-pressed="false" title="에빙하우스 망각곡선 기반 자동 복습 로컬 알림 켜기/끄기">
             <span id="auto-review-bell-icon" aria-hidden="true">🔔</span>
             <span class="api-status-label">자동 복습</span>
             <span id="auto-review-btn-state" class="ar-state-pill">OFF</span>
           </button>
-          <button id="btn-auto-review-menu" class="auto-review-menu-btn" type="button" aria-expanded="false" aria-controls="auto-review-popover" title="자동 복습 일정·설정 보기">▾</button>
+          <button id="btn-auto-review-menu" class="auto-review-menu-btn header-expanded-only" type="button" aria-expanded="false" aria-controls="auto-review-popover" title="자동 복습 일정·설정 보기">▾</button>
 
           <div id="auto-review-popover" class="quota-popover auto-review-popover hidden" role="dialog" aria-label="에빙하우스 자동 복습 설정 및 목록">
             <div class="quota-pop-header">
@@ -162,14 +162,14 @@
         </div>
 
         <!-- PWA Install Button (Appears automatically when beforeinstallprompt fires) -->
-        <button id="btn-install-pwa-header" class="btn btn-primary btn-sm hidden" type="button" title="기기에 독립 앱으로 설치">
+        <button id="btn-install-pwa-header" class="btn btn-primary btn-sm hidden header-expanded-only" type="button" title="기기에 독립 앱으로 설치">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>앱 설치</span>
         </button>
 
         <!-- AI Free Tier Quota Status Widget -->
         <div class="quota-widget-wrap">
-          <button id="btn-quota-widget" class="quota-pill ok" type="button" aria-expanded="false" aria-controls="quota-popover" title="AI 무료 사용량 상태 (클릭하여 상세 보기)">
+          <button id="btn-quota-widget" class="quota-pill ok header-expanded-only" type="button" aria-expanded="false" aria-controls="quota-popover" title="AI 무료 사용량 상태 (클릭하여 상세 보기)">
             <span id="quota-pill-dot" class="quota-dot"></span>
             <span class="quota-pill-text">
               <span id="quota-pill-label">0/250</span>
@@ -223,37 +223,136 @@
           </div>
         </div>
 
-        <button id="btn-open-settings" class="api-status-btn" type="button" title="통합 설정 (UI 테마 · Gemini API · 스터디 채팅 · 백업)" aria-label="통합 설정">
+        <button id="btn-open-settings" class="api-status-btn header-expanded-only" type="button" title="통합 설정 (UI 테마 · Gemini API · 스터디 채팅 · 백업)" aria-label="통합 설정">
           <span class="status-dot"></span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span class="api-status-label" id="api-status-label">설정</span>
         </button>
 
-        <button id="btn-open-score-calc" class="api-status-btn" type="button" title="100점 만점 점수 환산 계산기" aria-label="점수 환산기">
+        <button id="btn-open-score-calc" class="api-status-btn header-expanded-only" type="button" title="100점 만점 점수 환산 계산기" aria-label="점수 환산기">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8.01" y2="11"/><line x1="12" y1="11" x2="12.01" y2="11"/><line x1="16" y1="11" x2="16.01" y2="11"/><line x1="8" y1="15" x2="8.01" y2="15"/><line x1="12" y1="15" x2="12.01" y2="15"/><line x1="16" y1="15" x2="16.01" y2="15"/><line x1="8" y1="19" x2="16" y2="19"/></svg>
           <span class="api-status-label">점수 환산기</span>
         </button>
 
-        <button id="btn-open-help" class="api-status-btn" type="button" title="앱 기능 사용 설명서 보기" aria-label="사용 가이드">
+        <button id="btn-open-help" class="api-status-btn header-expanded-only" type="button" title="앱 기능 사용 설명서 보기" aria-label="사용 가이드">
           <span class="help-q-circle" aria-hidden="true">?</span>
           <span class="api-status-label">사용 가이드</span>
         </button>
 
-        <button id="btn-open-feedback" class="api-status-btn" type="button" title="베타 테스트 피드백 작성 및 복사" aria-label="피드백">
+        <button id="btn-open-feedback" class="api-status-btn header-expanded-only" type="button" title="베타 테스트 피드백 작성 및 복사" aria-label="피드백">
           <span aria-hidden="true">💬</span>
           <span class="api-status-label">피드백</span>
         </button>
 
-        <button id="btn-toggle-theme" class="btn-icon" type="button" aria-label="다크모드 전환" title="다크모드 전환">
+        <button id="btn-toggle-theme" class="btn-icon header-expanded-only" type="button" aria-label="다크모드 전환" title="다크모드 전환">
           <svg id="icon-moon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <svg id="icon-sun" class="hidden" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
         </button>
 
-        <div id="header-user-pill" class="header-user-pill hidden" aria-label="현재 로그인 계정">
+        <div id="header-user-pill" class="header-user-pill hidden header-expanded-only" aria-label="현재 로그인 계정">
           <span id="header-user-nickname" class="header-user-nick">게스트</span>
           <span id="header-guest-hint" class="header-guest-hint hidden">(나가면 데이터 자동 삭제)</span>
           <button id="btn-guest-upgrade" class="header-upgrade-btn hidden" type="button" title="게스트로 작성한 내용을 유지한 채 회원가입">지금 회원가입하고 저장</button>
           <button id="btn-header-logout" class="header-logout-btn" type="button" title="로그아웃 및 계정 전환">로그아웃</button>
+        </div>
+
+        <button id="btn-collapse-header-mode" class="api-status-btn header-expanded-only" type="button" title="상단 메뉴를 하나로 통합하기" aria-label="상단 메뉴 하나로 통합하기">
+          <span aria-hidden="true">📦</span>
+          <span class="api-status-label">상단 메뉴 통합</span>
+        </button>
+
+        <!-- Unified Header Hub (Default Compact Mode) -->
+        <div id="unified-hub-wrap" class="unified-hub-wrap">
+          <button
+            id="btn-unified-hub"
+            class="unified-hub-btn"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            aria-controls="unified-hub-popover"
+            title="도구 · 알림 · 설정 · 계정 통합 메뉴 열기"
+          >
+            <span aria-hidden="true">🧰</span>
+            <span class="unified-hub-label">도구 · 메뉴</span>
+            <span id="unified-hub-badge" class="unified-hub-badge hidden" aria-label="읽지 않은 알림 수">0</span>
+            <span class="ws-trigger-caret" aria-hidden="true">▾</span>
+          </button>
+
+          <div id="unified-hub-popover" class="unified-hub-popover hidden" role="dialog" aria-label="통합 기능 허브">
+            <div class="hub-mode-switch-card">
+              <div class="hub-mode-switch-title">상단 바 표시 방식</div>
+              <div class="hub-mode-switch-btns" role="group" aria-label="상단 바 표시 방식 전환">
+                <button id="hub-mode-unified" class="hub-mode-pill active" type="button" data-set-header-mode="unified">통합 메뉴(기본)</button>
+                <button id="hub-mode-expanded" class="hub-mode-pill" type="button" data-set-header-mode="expanded">원래대로 펼치기</button>
+              </div>
+            </div>
+
+            <div class="hub-section">
+              <div class="hub-section-label">학습 보조 도구</div>
+              <div class="hub-action-list">
+                <button id="hub-btn-study-links" class="hub-action-item" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">🔗</span><span>학습 사이트 바로가기</span></span>
+                  <span class="hub-item-arrow">↗</span>
+                </button>
+                <button id="hub-btn-score-calc" class="hub-action-item" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">🧮</span><span>공학용 계산기 · 점수 환산</span></span>
+                </button>
+                <button id="hub-btn-notifications" class="hub-action-item" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">🔔</span><span>알림 센터 (자동 복습)</span></span>
+                  <span id="hub-notif-badge" class="hub-item-badge hidden">0</span>
+                </button>
+                <button id="hub-btn-quota" class="hub-action-item" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">📊</span><span>AI 사용량 상태</span></span>
+                  <span id="hub-quota-summary" class="hub-item-meta">0/250</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="hub-section">
+              <div class="hub-section-label">앱 환경 및 지원</div>
+              <div class="hub-action-list">
+                <button id="hub-btn-theme" class="hub-action-item" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">🌓</span><span>다크/라이트 테마 전환</span></span>
+                  <span id="hub-theme-label" class="hub-item-meta">라이트</span>
+                </button>
+                <button id="hub-btn-settings" class="hub-action-item" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">⚙️</span><span>환경 설정</span></span>
+                  <span id="hub-api-dot" class="status-dot"></span>
+                </button>
+                <button id="hub-btn-help" class="hub-action-item" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">❓</span><span>도움말 (사용 가이드)</span></span>
+                </button>
+                <button id="hub-btn-feedback" class="hub-action-item" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">💬</span><span>베타 피드백 보내기</span></span>
+                </button>
+                <button id="hub-btn-pwa" class="hub-action-item hidden" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">📲</span><span>앱 설치 (PWA)</span></span>
+                </button>
+              </div>
+            </div>
+
+            <div class="hub-section hub-account-section">
+              <div class="hub-section-label">계정 관리</div>
+              <div class="hub-account-card">
+                <div class="hub-account-info">
+                  <span aria-hidden="true">👤</span>
+                  <div>
+                    <div id="hub-user-name" class="hub-user-name">게스트</div>
+                    <div id="hub-user-sub" class="hub-user-sub">임시 체험 모드</div>
+                  </div>
+                </div>
+                <button id="hub-btn-guest-upgrade" class="btn btn-primary btn-sm hidden" type="button">회원가입하고 저장</button>
+              </div>
+              <div class="hub-action-list">
+                <button id="hub-btn-logout" class="hub-action-item" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">🚪</span><span id="hub-logout-label">로그아웃</span></span>
+                </button>
+                <button id="hub-btn-delete-account" class="hub-action-item danger hidden" type="button">
+                  <span class="hub-item-left"><span aria-hidden="true">🗑️</span><span>계정 삭제 (회원 탈퇴)</span></span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </header>
@@ -1072,6 +1171,17 @@
               <button id="btn-install-pwa" class="btn btn-primary btn-sm hidden" type="button">기기에 앱으로 설치</button>
             </div>
           </div>
+
+          <div id="settings-account-danger-zone" class="account-danger-zone hidden">
+            <div class="divider-line"></div>
+            <div class="account-danger-row">
+              <div>
+                <span class="form-label account-danger-title">계정 관리 (위험 구역)</span>
+                <div class="form-hint">현재 로그인된 회원 계정과 저장된 모든 과목·노트·과제·FSRS 복습 기록을 영구 삭제합니다.</div>
+              </div>
+              <button id="btn-open-delete-account" class="btn btn-danger btn-sm" type="button">🗑️ 계정 삭제 (회원 탈퇴)</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1604,6 +1714,73 @@
   <!-- Toast Notifications -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+  <!-- Study Sites Quick Links Modal -->
+  <div id="study-links-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="study-links-title">
+    <div class="modal-card study-links-modal-card">
+      <div class="modal-header">
+        <h2 id="study-links-title">🔗 학습 사이트 바로가기</h2>
+        <button class="btn-icon" type="button" data-close-modal="study-links-modal" aria-label="닫기">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="study-links-grid">
+          <a class="study-link-card" href="https://www.desmos.com/calculator" target="_blank" rel="noopener noreferrer">
+            <strong>📐 Desmos 그래프 계산기</strong>
+            <span>함수·미적분·통계 시각화</span>
+          </a>
+          <a class="study-link-card" href="https://www.wolframalpha.com/" target="_blank" rel="noopener noreferrer">
+            <strong>🧮 WolframAlpha</strong>
+            <span>수식 풀이 · 과학 연산</span>
+          </a>
+          <a class="study-link-card" href="https://scholar.google.com/" target="_blank" rel="noopener noreferrer">
+            <strong>🎓 Google Scholar</strong>
+            <span>EE · IA · 탐구 보고서 논문 검색</span>
+          </a>
+          <a class="study-link-card" href="https://www.ebsi.co.kr/" target="_blank" rel="noopener noreferrer">
+            <strong>📚 EBSi</strong>
+            <span>내신·수능 기출 및 개념 강의</span>
+          </a>
+          <a class="study-link-card" href="https://www.geogebra.org/calculator" target="_blank" rel="noopener noreferrer">
+            <strong>📊 GeoGebra</strong>
+            <span>기하 · 3D 도형 · 벡터</span>
+          </a>
+          <a class="study-link-card" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
+            <strong>🔑 Google AI Studio</strong>
+            <span>Gemini API 키 발급 및 관리</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account Deletion (회원 탈퇴) Confirmation Modal -->
+  <div id="delete-account-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
+    <div class="modal-card delete-account-modal-card">
+      <div class="modal-header">
+        <h2 id="delete-account-title">🗑️ 계정 삭제 (회원 탈퇴)</h2>
+        <button class="btn-icon" type="button" data-close-modal="delete-account-modal" aria-label="닫기">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="delete-account-warning">
+          <strong>⚠️ 영구 삭제 안내</strong>
+          <p>계정을 삭제하면 저장된 모든 과목, 학습 노트, 손글씨 필기, 과제, FSRS 복습 기록이 영구적으로 삭제되며 복구할 수 없습니다.</p>
+        </div>
+        <div class="form-group">
+          <label id="delete-account-confirm-label" class="form-label" for="delete-account-confirm-input">현재 비밀번호 입력</label>
+          <input id="delete-account-confirm-input" class="form-input" type="password" autocomplete="current-password" placeholder="현재 비밀번호를 입력하세요" />
+          <div id="delete-account-error" class="auth-error hidden" role="alert"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="delete-account-modal">취소</button>
+        <button id="btn-confirm-delete-account" class="btn btn-danger" type="button" disabled>영구 삭제 실행</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Libraries (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" crossorigin="anonymous"></script>
@@ -1618,18 +1795,18 @@
   </script>
 
   <!-- App Modules -->
-  <script src="./js/storage.js?v=34"></script>
-  <script src="./js/markdown.js?v=34"></script>
-  <script src="./js/gemini.js?v=34"></script>
-  <script src="./js/sampleData.js?v=34"></script>
-  <script src="./js/guide.js?v=34"></script>
-  <script src="./js/genStrategy.js?v=34"></script>
-  <script src="./js/iaea.js?v=34"></script>
-  <script src="./js/translator.js?v=34"></script>
-  <script src="./js/fsrs.js?v=34"></script>
-  <script src="./js/autoReview.js?v=34"></script>
-  <script src="./js/feedback.js?v=34"></script>
-  <script src="./js/app.js?v=34"></script>
+  <script src="./js/storage.js?v=36"></script>
+  <script src="./js/markdown.js?v=36"></script>
+  <script src="./js/gemini.js?v=36"></script>
+  <script src="./js/sampleData.js?v=36"></script>
+  <script src="./js/guide.js?v=36"></script>
+  <script src="./js/genStrategy.js?v=36"></script>
+  <script src="./js/iaea.js?v=36"></script>
+  <script src="./js/translator.js?v=36"></script>
+  <script src="./js/fsrs.js?v=36"></script>
+  <script src="./js/autoReview.js?v=36"></script>
+  <script src="./js/feedback.js?v=36"></script>
+  <script src="./js/app.js?v=36"></script>
 
   <!-- PWA Service Worker Registration -->
   <script>

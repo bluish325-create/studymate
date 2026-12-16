@@ -338,6 +338,7 @@
         'canvas_map',
         'auto_review',
         'notif_prefs',
+        'header_mode',
       ];
       try {
         suffixes.forEach((suf) => {
@@ -382,8 +383,11 @@
 
       const users = this.getUsers();
       const matched = users.find((u) => String(u.id || '').toLowerCase() === cleanId);
-      if (!matched || matched.passwordHash !== hashPasswordSimple(cleanPw)) {
-        return { ok: false, error: '아이디 또는 비밀번호가 일치하지 않습니다.' };
+      if (!matched) {
+        return { ok: false, error: '존재하지 않는 계정입니다.' };
+      }
+      if (matched.passwordHash !== hashPasswordSimple(cleanPw)) {
+        return { ok: false, error: '비밀번호가 일치하지 않습니다.' };
       }
 
       const sessionObj = {
@@ -482,6 +486,64 @@
       }
     },
 
+    async deleteCurrentAccount(passwordOrConfirm) {
+      const current = this.getCurrentUser();
+      if (!current || current.isGuest) {
+        return { ok: false, error: '게스트 계정은 별도 삭제가 필요하지 않습니다.' };
+      }
+
+      const cleanId = String(current.id || '').trim().toLowerCase();
+      const users = this.getUsers();
+      const matched = users.find((u) => String(u.id || '').toLowerCase() === cleanId);
+
+      if (matched && matched.passwordHash) {
+        const cleanPw = String(passwordOrConfirm || '');
+        if (!cleanPw || matched.passwordHash !== hashPasswordSimple(cleanPw)) {
+          return { ok: false, error: '현재 비밀번호가 일치하지 않습니다.' };
+        }
+      } else {
+        const confirmText = String(passwordOrConfirm || '').trim();
+        if (confirmText.toLowerCase() !== cleanId && confirmText !== '삭제') {
+          return { ok: false, error: '아이디 또는 "삭제"를 정확히 입력해 주세요.' };
+        }
+      }
+
+      // 1. Remove user from studymate_users
+      const remainingUsers = users.filter((u) => String(u.id || '').toLowerCase() !== cleanId);
+      this.saveUsers(remainingUsers);
+
+      // 2. Remove current session
+      try {
+        localStorage.removeItem(LS_KEYS.AUTH_SESSION);
+        sessionStorage.removeItem(LS_KEYS.AUTH_SESSION);
+      } catch (_) {}
+
+      // 3. Remove all namespaced keys for this user (never localStorage.clear())
+      try {
+        const prefix = `studymate_user_${current.id}_`;
+        const prefixLower = `studymate_user_${cleanId}_`;
+        const keysToRemove = Object.keys(localStorage).filter(
+          (k) => k.startsWith(prefix) || k.toLowerCase().startsWith(prefixLower)
+        );
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+      } catch (_) {}
+
+      // 4. Remove user's IndexedDB notes if any
+      try {
+        const allNotes = await withStore('readonly', (store) => store.getAll());
+        const targetIds = (allNotes || [])
+          .filter((n) => n && String(n.userId || '').toLowerCase() === cleanId)
+          .map((n) => n.id);
+        if (targetIds.length > 0) {
+          await withStore('readwrite', (store) => {
+            targetIds.forEach((id) => store.delete(id));
+          });
+        }
+      } catch (_) {}
+
+      return { ok: true, deletedUserId: current.id };
+    },
+
     hasSelectedTrack() {
       try {
         const saved = readUserRaw('studyTrack');
@@ -502,6 +564,19 @@
 
     setCurriculumTrack(track) {
       writeUserRaw('studyTrack', track === 'general' ? 'general' : 'ib');
+    },
+
+    getHeaderMode() {
+      try {
+        const saved = readUserRaw('header_mode');
+        return saved === 'expanded' ? 'expanded' : 'unified';
+      } catch (_) {
+        return 'unified';
+      }
+    },
+
+    setHeaderMode(mode) {
+      writeUserRaw('header_mode', mode === 'expanded' ? 'expanded' : 'unified');
     },
 
     getDefaultSubjects(track) {

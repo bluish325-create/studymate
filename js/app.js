@@ -3576,6 +3576,11 @@
     });
     if (state.activeSettingsTab === 'data') {
       renderStorageMonitor();
+      const dangerZone = $('settings-account-danger-zone');
+      if (dangerZone) {
+        const curUser = Storage.getCurrentUser();
+        dangerZone.classList.toggle('hidden', !curUser || Boolean(curUser.isGuest));
+      }
     } else if (state.activeSettingsTab === 'notifications') {
       if (global.StudyApp && global.StudyApp.AutoReview && typeof global.StudyApp.AutoReview.renderNotificationBlockCard === 'function') {
         global.StudyApp.AutoReview.renderNotificationBlockCard($('settings-notifications-container'), { showGuide: true });
@@ -7750,11 +7755,227 @@
     if (upgradeBtn) upgradeBtn.classList.toggle('hidden', !isGuest);
     if (logoutBtn) logoutBtn.textContent = isGuest ? '게스트 종료' : '로그아웃';
     pill.classList.remove('hidden');
+    syncUnifiedHubUI();
+  }
+
+  function applyHeaderMode(mode, opts) {
+    const nextMode = mode === 'expanded' ? 'expanded' : 'unified';
+    document.body.setAttribute('data-header-mode', nextMode);
+    if (opts && opts.persist) {
+      Storage.setHeaderMode(nextMode);
+    }
+    const uBtn = $('hub-mode-unified');
+    const eBtn = $('hub-mode-expanded');
+    if (uBtn) uBtn.classList.toggle('active', nextMode === 'unified');
+    if (eBtn) eBtn.classList.toggle('active', nextMode === 'expanded');
+  }
+
+  function closeUnifiedHub() {
+    const pop = $('unified-hub-popover');
+    const btn = $('btn-unified-hub');
+    if (pop) pop.classList.add('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function syncUnifiedHubUI() {
+    const user = Storage.getCurrentUser();
+    const isGuest = !user || Boolean(user.isGuest);
+    const nameEl = $('hub-user-name');
+    const subEl = $('hub-user-sub');
+    const upgBtn = $('hub-btn-guest-upgrade');
+    const logoutLabel = $('hub-logout-label');
+    const delBtn = $('hub-btn-delete-account');
+
+    if (nameEl) nameEl.textContent = isGuest ? '게스트' : user.nickname || user.id;
+    if (subEl) subEl.textContent = isGuest ? '임시 체험 모드 (종료 시 삭제)' : `@${user.id} · 회원 저장소`;
+    if (upgBtn) upgBtn.classList.toggle('hidden', !isGuest);
+    if (logoutLabel) logoutLabel.textContent = isGuest ? '게스트 종료' : '로그아웃';
+    if (delBtn) delBtn.classList.toggle('hidden', isGuest);
+
+    const themeLabel = $('hub-theme-label');
+    if (themeLabel) {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      themeLabel.textContent = isDark ? '다크' : '라이트';
+    }
+
+    const quotaSummary = $('hub-quota-summary');
+    const quotaPillLabel = $('quota-pill-label');
+    if (quotaSummary && quotaPillLabel) {
+      quotaSummary.textContent = quotaPillLabel.textContent;
+    }
+
+    const pwaHdr = $('btn-install-pwa-header');
+    const pwaHub = $('hub-btn-pwa');
+    if (pwaHub && pwaHdr) {
+      pwaHub.classList.toggle('hidden', pwaHdr.classList.contains('hidden'));
+    }
+
+    // Unread / due notification badge from AutoReview FSRS
+    let dueCount = 0;
+    try {
+      const ar = global.StudyApp && global.StudyApp.AutoReview;
+      const fsrs = global.StudyApp && global.StudyApp.FSRS;
+      if (ar && fsrs) {
+        const st = ar.getState();
+        dueCount = Object.values(st.items || {}).filter(
+          (it) => fsrs.getItemRetrievability(it, st.calibration) < fsrs.TARGET_RETENTION
+        ).length;
+      }
+    } catch (_) {}
+
+    const hubBadge = $('unified-hub-badge');
+    const itemBadge = $('hub-notif-badge');
+    [hubBadge, itemBadge].forEach((b) => {
+      if (!b) return;
+      b.textContent = String(dueCount);
+      b.classList.toggle('hidden', dueCount <= 0);
+    });
+  }
+
+  function bindUnifiedHubEvents() {
+    const trigger = $('btn-unified-hub');
+    const pop = $('unified-hub-popover');
+    const wrap = $('unified-hub-wrap');
+    if (trigger && pop && !trigger.dataset.bound) {
+      trigger.dataset.bound = 'true';
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = pop.classList.contains('hidden');
+        closeQuotaPopover();
+        closeTimerPopover();
+        const arPop = $('auto-review-popover');
+        if (arPop) arPop.classList.add('hidden');
+        if (willOpen) syncUnifiedHubUI();
+        pop.classList.toggle('hidden', !willOpen);
+        trigger.setAttribute('aria-expanded', String(willOpen));
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!pop.classList.contains('hidden') && wrap && !wrap.contains(e.target)) {
+          closeUnifiedHub();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !pop.classList.contains('hidden')) {
+          closeUnifiedHub();
+          trigger.focus();
+        }
+      });
+    }
+
+    document.querySelectorAll('[data-set-header-mode]').forEach((btn) => {
+      if (btn.dataset.bound) return;
+      btn.dataset.bound = 'true';
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const mode = btn.dataset.setHeaderMode;
+        applyHeaderMode(mode, { persist: true });
+        if (mode === 'expanded') {
+          closeUnifiedHub();
+          showToast('상단 바를 원래대로 모두 펼쳤습니다.', 'info');
+        } else {
+          showToast('상단 바를 통합 메뉴 모드로 전환했습니다.', 'info');
+        }
+      });
+    });
+
+    $('btn-collapse-header-mode')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      applyHeaderMode('unified', { persist: true });
+      syncUnifiedHubUI();
+      showToast('상단 바를 통합 메뉴 모드로 전환했습니다.', 'info');
+    });
+
+    $('hub-btn-study-links')?.addEventListener('click', () => {
+      closeUnifiedHub();
+      openModal('study-links-modal');
+    });
+
+    $('hub-btn-score-calc')?.addEventListener('click', () => {
+      closeUnifiedHub();
+      $('btn-open-score-calc')?.click();
+    });
+
+    $('hub-btn-notifications')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeUnifiedHub();
+      const arPop = $('auto-review-popover');
+      if (!arPop) return;
+      arPop.classList.add('hidden');
+      $('btn-auto-review-menu')?.click();
+      arPop.style.position = 'fixed';
+      arPop.style.top = '56px';
+      arPop.style.right = '12px';
+      arPop.style.left = 'auto';
+      arPop.style.maxWidth = 'calc(100vw - 24px)';
+      arPop.style.maxHeight = 'calc(100dvh - 72px)';
+      arPop.style.zIndex = '9999';
+      arPop.classList.remove('hidden');
+    });
+
+    $('hub-btn-quota')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeUnifiedHub();
+      const qPop = $('quota-popover');
+      if (!qPop) return;
+      qPop.style.position = 'fixed';
+      qPop.style.top = '56px';
+      qPop.style.right = '12px';
+      qPop.style.left = 'auto';
+      qPop.style.maxWidth = 'calc(100vw - 24px)';
+      qPop.style.maxHeight = 'calc(100dvh - 72px)';
+      qPop.style.zIndex = '9999';
+      qPop.classList.remove('hidden');
+      renderQuotaWidget();
+    });
+
+    $('hub-btn-theme')?.addEventListener('click', () => {
+      $('btn-toggle-theme')?.click();
+      syncUnifiedHubUI();
+    });
+
+    $('hub-btn-settings')?.addEventListener('click', () => {
+      closeUnifiedHub();
+      openSettingsModal();
+    });
+
+    $('hub-btn-help')?.addEventListener('click', () => {
+      closeUnifiedHub();
+      $('btn-open-help')?.click();
+    });
+
+    $('hub-btn-feedback')?.addEventListener('click', () => {
+      closeUnifiedHub();
+      $('btn-open-feedback')?.click();
+    });
+
+    $('hub-btn-pwa')?.addEventListener('click', () => {
+      closeUnifiedHub();
+      $('btn-install-pwa-header')?.click();
+    });
+
+    $('hub-btn-guest-upgrade')?.addEventListener('click', () => {
+      closeUnifiedHub();
+      $('btn-guest-upgrade')?.click();
+    });
+
+    $('hub-btn-logout')?.addEventListener('click', () => {
+      closeUnifiedHub();
+      handleLogout();
+    });
+
+    $('hub-btn-delete-account')?.addEventListener('click', () => {
+      closeUnifiedHub();
+      openDeleteAccountModal();
+    });
   }
 
   async function enterAppForCurrentUser(options) {
     const opts = options || {};
     closeAuthGate();
+    applyHeaderMode(Storage.getHeaderMode(), { persist: false });
+    bindUnifiedHubEvents();
     updateHeaderUserUI();
     applyCurriculumTrackUI();
 
@@ -7852,7 +8073,87 @@
     );
   }
 
+  function openDeleteAccountModal() {
+    const curUser = Storage.getCurrentUser();
+    if (!curUser || curUser.isGuest) return;
+    closeModal('settings-modal');
+    const matched = Storage.getUsers().find(
+      (u) => String(u.id || '').toLowerCase() === String(curUser.id || '').toLowerCase()
+    );
+    const hasPw = Boolean(matched && matched.passwordHash);
+    const label = $('delete-account-confirm-label');
+    const input = $('delete-account-confirm-input');
+    const errEl = $('delete-account-error');
+    const confirmBtn = $('btn-confirm-delete-account');
+    if (label) {
+      label.textContent = hasPw
+        ? '현재 비밀번호 입력'
+        : `확인 입력 (아이디 "${curUser.id}" 또는 "삭제")`;
+    }
+    if (input) {
+      input.type = hasPw ? 'password' : 'text';
+      input.placeholder = hasPw ? '현재 비밀번호를 입력하세요' : `아이디(${curUser.id}) 또는 "삭제" 입력`;
+      input.value = '';
+    }
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+    if (confirmBtn) confirmBtn.disabled = true;
+    openModal('delete-account-modal');
+    setTimeout(() => input?.focus(), 60);
+  }
+
+  async function handleConfirmDeleteAccount() {
+    const input = $('delete-account-confirm-input');
+    const errEl = $('delete-account-error');
+    const confirmBtn = $('btn-confirm-delete-account');
+    const val = input ? input.value : '';
+    if (confirmBtn) confirmBtn.disabled = true;
+
+    const res = await Storage.deleteCurrentAccount(val);
+    if (!res.ok) {
+      if (errEl) {
+        errEl.textContent = res.error || '계정 삭제에 실패했습니다.';
+        errEl.classList.remove('hidden');
+      }
+      if (confirmBtn) confirmBtn.disabled = !String(val || '').trim();
+      return;
+    }
+
+    if (timerState.running) stopStudyTimer();
+    if (global.StudyApp && global.StudyApp.AutoReview) {
+      global.StudyApp.AutoReview.cancelAllScheduledNotifications();
+    }
+    document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+    closeTrackLauncher();
+
+    state.subjects = [];
+    state.notes = [];
+    state.activeSubjectId = null;
+    state.activeNoteId = null;
+    const loginId = $('auth-login-id');
+    const loginPw = $('auth-login-pw');
+    const signupPw = $('auth-signup-pw');
+    const signupPw2 = $('auth-signup-pw2');
+    if (loginId) loginId.value = '';
+    if (loginPw) loginPw.value = '';
+    if (signupPw) signupPw.value = '';
+    if (signupPw2) signupPw2.value = '';
+
+    openAuthGate('login');
+    showToast('계정과 모든 학습 데이터가 안전하게 삭제되었습니다.', 'success');
+  }
+
   function bindAuthEvents() {
+    $('btn-open-delete-account')?.addEventListener('click', openDeleteAccountModal);
+    $('delete-account-confirm-input')?.addEventListener('input', (e) => {
+      const errEl = $('delete-account-error');
+      if (errEl) errEl.classList.add('hidden');
+      const confirmBtn = $('btn-confirm-delete-account');
+      if (confirmBtn) confirmBtn.disabled = !String(e.target.value || '').trim();
+    });
+    $('btn-confirm-delete-account')?.addEventListener('click', handleConfirmDeleteAccount);
     document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.dataset.authTab === 'login') {

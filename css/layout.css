@@ -739,3 +739,22 @@ a:hover {
     padding: 14px 14px 32px;
   }
 }
+
+/* Header Mode Visibility (Unified Default vs Expanded Original) */
+body[data-header-mode='unified'] .header-expanded-only {
+  display: none !important;
+}
+
+body[data-header-mode='unified'] #auto-review-wrap,
+body[data-header-mode='unified'] .quota-widget-wrap {
+  display: contents;
+}
+
+body[data-header-mode='expanded'] #unified-hub-wrap {
+  display: none !important;
+}
+
+body[data-header-mode='unified'] .header-right {
+  justify-content: flex-end;
+  gap: 8px;
+}
