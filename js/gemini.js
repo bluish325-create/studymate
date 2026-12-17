@@ -9,6 +9,16 @@
 
   global.StudyApp = global.StudyApp || {};
 
+  function isGeneralTrackActive() {
+    const StorageRef = global.StudyApp && global.StudyApp.Storage;
+    return Boolean(
+      StorageRef &&
+        typeof StorageRef.getCurriculumTrack === 'function' &&
+        StorageRef.getCurriculumTrack() === 'general'
+    );
+  }
+  global.isGeneralTrackActive = isGeneralTrackActive;
+
   const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
   const FILE_UPLOAD_BASE = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
   const FILE_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -785,11 +795,6 @@
     const url = `${API_BASE}/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(
       cleanKey
     )}`;
-
-    function isGeneralTrackActive() {
-      const StorageRef = global.StudyApp && global.StudyApp.Storage;
-      return Boolean(StorageRef && typeof StorageRef.getCurriculumTrack === 'function' && StorageRef.getCurriculumTrack() === 'general');
-    }
 
     function getDifficultyDirective() {
       const StorageRef = global.StudyApp && global.StudyApp.Storage;
@@ -2104,10 +2109,7 @@
     },
 
     async askTutor(note, subject, chatHistory, userQuestion, apiKey, model, onProgress) {
-      const StorageRef = global.StudyApp && global.StudyApp.Storage;
-      const isGen = Boolean(
-        StorageRef && typeof StorageRef.getCurriculumTrack === 'function' && StorageRef.getCurriculumTrack() === 'general'
-      );
+      const isGen = isGeneralTrackActive();
 
       const assignCtx = note && note.assignmentContext ? note.assignmentContext : null;
       const assignContextBlock = assignCtx
