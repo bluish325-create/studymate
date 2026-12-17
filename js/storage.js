@@ -339,6 +339,7 @@
         'auto_review',
         'notif_prefs',
         'header_mode',
+        'custom_study_links',
       ];
       try {
         suffixes.forEach((suf) => {
@@ -577,6 +578,22 @@
 
     setHeaderMode(mode) {
       writeUserRaw('header_mode', mode === 'expanded' ? 'expanded' : 'unified');
+    },
+
+    getCustomStudyLinks() {
+      try {
+        const raw = readUserRaw('custom_study_links');
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    },
+
+    saveCustomStudyLinks(list) {
+      try {
+        writeUserRaw('custom_study_links', JSON.stringify(Array.isArray(list) ? list : []));
+      } catch (_) {}
     },
 
     getDefaultSubjects(track) {

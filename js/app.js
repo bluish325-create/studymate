@@ -7874,6 +7874,129 @@
     });
   }
 
+  function normalizeSafeStudyUrl(raw) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return null;
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && !/^https?:/i.test(trimmed)) {
+      return null; // Block javascript:, data:, vbscript:, etc.
+    }
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    try {
+      const u = new URL(candidate);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+      return u.href;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function renderCustomStudyLinks() {
+    const section = $('custom-study-links-section');
+    const grid = $('custom-study-links-grid');
+    if (!section || !grid) return;
+    const curTrack = isGeneralTrack() ? 'general' : 'ib';
+    const allLinks = Storage.getCustomStudyLinks();
+    const visibleLinks = allLinks.filter((l) => l && (l.scope === 'all' || l.scope === curTrack));
+
+    if (visibleLinks.length === 0) {
+      section.classList.add('hidden');
+      grid.innerHTML = '';
+      return;
+    }
+
+    section.classList.remove('hidden');
+    grid.innerHTML = visibleLinks
+      .map((l) => {
+        const scopeText = l.scope === 'all' ? '공통' : curTrack === 'general' ? '일반과정' : 'IB 과정';
+        let hostText = l.url;
+        try {
+          hostText = new URL(l.url).hostname;
+        } catch (_) {}
+        return `
+          <div class="custom-link-card-wrap">
+            <a class="study-link-card" href="${Markdown.escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">
+              <strong>🔗 ${Markdown.escapeHtml(l.name)} <span class="custom-link-badge">내 링크</span></strong>
+              <span>${Markdown.escapeHtml(hostText)} · ${scopeText}</span>
+            </a>
+            <button class="custom-link-del-btn" type="button" data-del-custom-link="${Markdown.escapeHtml(l.id)}" aria-label="${Markdown.escapeHtml(l.name)} 삭제" title="삭제">×</button>
+          </div>
+        `;
+      })
+      .join('');
+
+    grid.querySelectorAll('[data-del-custom-link]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const id = btn.dataset.delCustomLink;
+        const next = Storage.getCustomStudyLinks().filter((l) => l.id !== id);
+        Storage.saveCustomStudyLinks(next);
+        renderCustomStudyLinks();
+        showToast('학습 사이트를 삭제했습니다.', 'info');
+      });
+    });
+  }
+
+  function bindCustomStudyLinksEvents() {
+    const toggleBtn = $('btn-toggle-add-study-link');
+    const cancelBtn = $('btn-cancel-add-study-link');
+    const form = $('study-link-add-form');
+    const errEl = $('custom-link-form-error');
+    if (!form || form.dataset.bound) return;
+    form.dataset.bound = 'true';
+
+    toggleBtn?.addEventListener('click', () => {
+      form.classList.toggle('hidden');
+      if (errEl) errEl.classList.add('hidden');
+      if (!form.classList.contains('hidden')) {
+        $('input-custom-link-name')?.focus();
+      }
+    });
+
+    cancelBtn?.addEventListener('click', () => {
+      form.classList.add('hidden');
+      form.reset();
+      if (errEl) errEl.classList.add('hidden');
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nameInput = $('input-custom-link-name');
+      const urlInput = $('input-custom-link-url');
+      const scopeSel = $('select-custom-link-scope');
+      const name = String(nameInput?.value || '').trim();
+      const safeUrl = normalizeSafeStudyUrl(urlInput?.value || '');
+      if (!name) {
+        if (errEl) {
+          errEl.textContent = '사이트 이름을 입력해 주세요.';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+      if (!safeUrl) {
+        if (errEl) {
+          errEl.textContent = '올바른 http/https URL을 입력해 주세요. (javascript: 등은 차단됩니다)';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+      const scopeVal = scopeSel?.value === 'all' ? 'all' : isGeneralTrack() ? 'general' : 'ib';
+      const list = Storage.getCustomStudyLinks();
+      list.unshift({
+        id: `cl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        url: safeUrl,
+        scope: scopeVal,
+      });
+      Storage.saveCustomStudyLinks(list);
+      form.reset();
+      form.classList.add('hidden');
+      if (errEl) errEl.classList.add('hidden');
+      renderCustomStudyLinks();
+      showToast(`"${name}" 사이트가 추가되었습니다.`, 'success');
+    });
+  }
+
   function bindUnifiedHubEvents() {
     const trigger = $('btn-unified-hub');
     const pop = $('unified-hub-popover');
@@ -7931,13 +8054,25 @@
 
     $('hub-btn-study-links')?.addEventListener('click', () => {
       closeUnifiedHub();
+      renderCustomStudyLinks();
       openModal('study-links-modal');
+    });
+
+    $('hub-btn-sci-calc')?.addEventListener('click', () => {
+      closeUnifiedHub();
+      global.StudyApp?.SciCalc?.open();
+    });
+
+    $('btn-open-sci-calc')?.addEventListener('click', () => {
+      global.StudyApp?.SciCalc?.open();
     });
 
     $('hub-btn-score-calc')?.addEventListener('click', () => {
       closeUnifiedHub();
       $('btn-open-score-calc')?.click();
     });
+
+    bindCustomStudyLinksEvents();
 
     $('hub-btn-notifications')?.addEventListener('click', (e) => {
       e.stopPropagation();
